@@ -2,13 +2,15 @@
 
 AI-powered dream journaling and Dream Card collection app. React Native + Expo (SDK 58.0.25 — do not upgrade or downgrade) + TypeScript + Expo Router. Tested on a physical iPhone through an Expo **development build** (`expo-dev-client`), compiled locally on a Mac.
 
-## Workflow (hybrid)
+**Status (Nov 30, 2026):** Development Build migration complete — 18/18 physical iPhone regression tests passed. Next: Voice-to-Text (not started on `main`). Roadmap and done list: `DEVELOPMENT_PLAN.md`.
+
+## Workflow (hybrid, verified)
 | Where | Role |
 |---|---|
 | **Windows** | Primary development with Claude: edit code, `typecheck`, `lint`, run Metro. |
 | **GitHub** | The only sync between machines. Push from Windows, pull on the Mac. |
 | **macOS** (Xcode 27.2) | Local iOS compilation only: `npx expo run:ios --device` generates `ios/` locally and installs the development build. |
-| **iPhone** | Runs the development build and loads JavaScript from Metro (Windows or Mac). |
+| **iPhone** | Runs the development build and loads JavaScript from Metro (verified with Metro on Windows). |
 
 - Signing uses a free Apple **Personal Team**. No EAS cloud builds, no paid Apple Developer Program, no paid services.
 - Rebuild on the Mac only when native code changes (a native dependency, an `app.json` plugin/permission/identifier, or the Expo SDK). JavaScript/TypeScript changes only need Metro: reload the app.
@@ -39,20 +41,25 @@ Run `typecheck` and `lint` before declaring any task done.
 ```
 src/app/            Expo Router routes only
   _layout.tsx         root: Instrument fonts, splash, DreamsProvider, Stack
-  (tabs)/             Garden (index), Record, Collection, Profile (via Home avatar)
+  (tabs)/             Garden (index), Record (Quick/Detailed, draft auto-save), Collection, Profile (via Home avatar)
   reveal/[id].tsx     Card reveal (full-screen; float → charge → 3D flip → burst)
-  card/[id].tsx       Card detail (iOS modal sheet)
+  card/[id].tsx       Card detail (iOS modal sheet; Edit, Delete, Share)
+  edit/[id].tsx       Edit Dream (full-screen; Unsaved Changes guard)
+  calendar.tsx        Dream Calendar (opened from Collection)
 src/art/botanical.ts  Night Garden SVG engine: 10 motifs, card back, ornaments, decor
-src/components/ui/    AppText, Art, Button, Chip, DreamRow, GlassCard, Icon, Screen, Segmented, StatTile, TextField
+src/components/ui/    AppText, Art, Button, Chip, DreamRow, GlassCard, Icon, Screen, Segmented, StatTile, TextField,
+                      MoodSelector, DreamDatePicker, CalendarGrid, GardenDialog, UnsavedChangesDialog,
+                      DeleteDreamDialog, RecordExitDraftDialog, DraftRecoveryDialog
 src/components/card/  DreamCard (size-aware, rarity treatments), CardBack, CardFlip
 src/components/navigation/TabBar.tsx  custom tab bar (hidden on Record)
 src/theme/            colors, typography, spacing tokens
-src/data/             types, moods, sample dreams
+src/data/             types, moods (18 emotions; 5 visible + 13 under More), dreamForm, sample dreams
 src/store/            DreamsContext (AsyncStorage key `dream-oasis:dreams:v1` — never change; ordered
                       read-modify-write queue; addDream resolves only after storage accepts the record)
                       useDreamDraft (Record auto-save/recovery; key `dream-oasis:new-dream-draft:v1`)
 src/utils/            generateCard (rarity/content logic), dreamCreate (validated, draftId-idempotent creation),
-                      dreamDraft + draftStore (draft schema, parsing, ordered draft writes), dreamView, stats, dates
+                      dreamDraft + draftStore (draft schema, parsing, ordered draft writes), dreamEdit, dreamDelete,
+                      moodSelection (1–3 ordered moods, legacy `mood` support), dreamDates (calendar days), dreamView, stats, dates
 Dream-Oasis-UI-Prototype/  (only on branch prototype/night-garden-ui) approved HTML reference
 ```
 Import with the `@/` alias (maps to `src/`).

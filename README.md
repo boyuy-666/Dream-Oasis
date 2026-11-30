@@ -4,16 +4,25 @@ An AI-powered dream journal and Dream Card collection app. Record a dream, unvei
 
 **Stack:** React Native · Expo SDK 58 · TypeScript · Expo Router · Expo development build (`expo-dev-client`)
 
-## Screens
-Home · Dream Recording · Dream Card Reveal · Dream Collection · Dream Calendar · Profile
+**Status (November 30, 2026):** Development Build migration complete; 18/18 physical iPhone regression tests passed. Roadmap: [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md).
 
-## Development workflow
+## Screens
+Home · Dream Recording (Quick / Detailed) · Dream Card Reveal · Dream Collection · Card Detail · Edit Dream · Dream Calendar · Profile
+
+## Features
+- Record dreams in Quick or Detailed mode, with 1–3 emotions (18 to choose from) and the night they happened
+- Unfinished entries auto-save as a local draft and can be continued later
+- Every dream grows a collectible Dream Card; rarity (common · rare · epic · legendary) is rolled once
+- Edit dreams safely (unsaved-changes protection), delete with confirmation, browse by day in the Dream Calendar
+- Night Garden design: Instrument Serif / Sans type and procedural botanical card art
+
+## Development workflow (verified)
 | Machine | Role |
 |---|---|
 | **Windows** | Primary development (with Claude). Edit code, run checks, run Metro. |
 | **GitHub** | Source of truth; the only sync between Windows and the Mac. |
 | **macOS + Xcode 27.2** | Compiles the iOS development build locally and installs it on the iPhone. |
-| **iPhone** | Runs the development build, loading JavaScript from Metro. |
+| **iPhone** | Runs the development build, loading JavaScript from Metro (verified with Metro on Windows). |
 
 Requires Node 20+ (22 LTS recommended) on both machines. Signing uses a free Apple **Personal Team**; no EAS cloud builds or paid services.
 
