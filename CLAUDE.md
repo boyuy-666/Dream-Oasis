@@ -1,23 +1,37 @@
 # CLAUDE.md — Dream Oasis
 
-AI-powered dream journaling and Dream Card collection app. React Native + Expo (SDK 58) + TypeScript + Expo Router. Tested on a physical iPhone via Expo Go.
+AI-powered dream journaling and Dream Card collection app. React Native + Expo (SDK 58.0.25 — do not upgrade or downgrade) + TypeScript + Expo Router. Tested on a physical iPhone through an Expo **development build** (`expo-dev-client`), compiled locally on a Mac.
+
+## Workflow (hybrid)
+| Where | Role |
+|---|---|
+| **Windows** | Primary development with Claude: edit code, `typecheck`, `lint`, run Metro. |
+| **GitHub** | The only sync between machines. Push from Windows, pull on the Mac. |
+| **macOS** (Xcode 27.2) | Local iOS compilation only: `npx expo run:ios --device` generates `ios/` locally and installs the development build. |
+| **iPhone** | Runs the development build and loads JavaScript from Metro (Windows or Mac). |
+
+- Signing uses a free Apple **Personal Team**. No EAS cloud builds, no paid Apple Developer Program, no paid services.
+- Rebuild on the Mac only when native code changes (a native dependency, an `app.json` plugin/permission/identifier, or the Expo SDK). JavaScript/TypeScript changes only need Metro: reload the app.
+- Personal Team builds expire after 7 days; rebuild on the Mac to keep testing.
 
 ## Commands
 ```bash
-npm start            # expo start (Metro + QR code)
+npx expo start --dev-client   # Metro for the development build on the iPhone (default for `npm start` now)
+npx expo start --go           # Metro for Expo Go (still fine for JS-only checks)
 npm run tunnel       # expo start --tunnel (when LAN does not work)
 npm run typecheck    # tsc --noEmit
 npm run lint         # expo lint
 npx expo export --platform ios --output-dir <tmp>   # verifies the iOS bundle compiles
+npx expo run:ios --device     # macOS only: generate ios/, compile with Xcode, install on the iPhone
 ```
 Run `typecheck` and `lint` before declaring any task done.
 
 ## Rules
 - **Never push to GitHub without the owner's explicit approval.** Develop on the designated feature branch; do not commit unless asked.
-- **No paid APIs or services.** Anything AI-related must be free/offline or behind an interface so it can be swapped later.
-- **Expo Go compatible only**: use libraries bundled in Expo Go. Anything needing native code requires a dev build — ask first.
+- **No paid APIs or services.** Anything AI-related must be free/offline or behind an interface so it can be swapped later. No EAS cloud builds.
+- **Development build, Personal Team.** Libraries with native code are allowed only with the owner's approval, and must work with a free Personal Team (no paid-only entitlements such as push notifications). Adding one requires a Mac rebuild.
 - Install Expo-managed packages with `npx expo install <pkg>`. If the Expo API is unreachable, take versions from `node_modules/expo/bundledNativeModules.json`.
-- Do not create or hand-edit `ios/` or `android/` (Continuous Native Generation).
+- Do not create, commit or hand-edit `ios/` or `android/` (Continuous Native Generation; both are gitignored). Only the Mac generates `ios/`, locally, via `npx expo run:ios`. Change native settings through `app.json` / config plugins instead.
 - Expo changes every SDK: check https://docs.expo.dev/versions/v58.0.0/ rather than trusting memory.
 - Do not overwrite existing files without reading them first.
 
