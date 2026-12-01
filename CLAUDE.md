@@ -2,7 +2,7 @@
 
 AI-powered dream journaling and Dream Card collection app. React Native + Expo (SDK 58.0.25 — do not upgrade or downgrade) + TypeScript + Expo Router. Tested on a physical iPhone through an Expo **development build** (`expo-dev-client`), compiled locally on a Mac.
 
-**Status (Dec 1, 2026):** Development Build migration complete on `main` (18/18 physical iPhone regression tests passed). Voice-to-Text Milestone 1 (on-device Whisper foundation + development-only Voice Lab) is on branch `feature/voice-to-text`, not merged; physical iPhone QA pending. Roadmap and done list: `DEVELOPMENT_PLAN.md`.
+**Status (Dec 1, 2026):** Development Build migration complete on `main` (18/18 physical iPhone regression tests passed). On branch `feature/voice-to-text` (not merged): Voice-to-Text Milestone 1 (on-device Whisper + development-only Voice Lab) verified on the iPhone (11/11); Milestone 2 (Voice Lab microphone recording + offline transcription, Base/Small comparison) implemented; physical iPhone testing and the default-model decision are pending. Roadmap and done list: `DEVELOPMENT_PLAN.md`.
 
 ## Workflow (hybrid, verified)
 | Where | Role |
@@ -23,10 +23,11 @@ npx expo start --go           # Metro for Expo Go (still fine for JS-only checks
 npm run tunnel       # expo start --tunnel (when LAN does not work)
 npm run typecheck    # tsc --noEmit
 npm run lint         # expo lint
+npm run test:voice   # voice logic tests (node:test, Node 22+, no extra dependencies)
 npx expo export --platform ios --output-dir <tmp>   # verifies the iOS bundle compiles
 npx expo run:ios --device     # macOS only: generate ios/, compile with Xcode, install on the iPhone
 ```
-Run `typecheck` and `lint` before declaring any task done.
+Run `typecheck` and `lint` (and `test:voice` for anything under `src/voice/`) before declaring any task done.
 
 ## Rules
 - **Never push to GitHub without the owner's explicit approval.** Develop on the designated feature branch; do not commit unless asked.
@@ -42,6 +43,8 @@ Run `typecheck` and `lint` before declaring any task done.
 - Storage: `Paths.cache/voice-models` (iOS `Library/Caches`): excluded from iCloud backup, but iOS may purge it at any time. Call `ModelManager.prepareForLoad()` before every model initialization; never trust a remembered status. A purged model reports `evicted` and needs a re-download (internet required); manual dream recording must keep working without it.
 - Model deletion only touches files inside `voice-models`; never clear other caches or user data.
 - Import `whisper.rn` as in `engine/whisperEngine.ts`: types from `whisper.rn/lib/typescript/index` (type-only) and runtime `require('whisper.rn/index')` (the package exports only sub-paths). It needs the `buffer` package (pure JS).
+- Microphone audio: `audio/expoAudioCapture.ts` (expo-audio `AudioStream`, 16 kHz mono int16) behind the `CaptureDriver` interface; `RecordingSession` owns permission, limits (60 s in the Lab), interruption and background handling. Ask for microphone permission only when recording starts.
+- Recordings are temporary: PCM in memory; WAV files only in `Paths.cache/voice-recordings` (`rec-<ms>-<8 chars>.wav`), written for a transcription and released (deleted) only after the native transcription has settled. Use the shared `getRecordingStore()`; its `cleanup()` never deletes an in-use file. Never store recordings in Documents, AsyncStorage or the photo library, never upload them, and never log speech or transcripts.
 - The Voice Lab (`src/app/dev/voice-lab.tsx`) is development-only: release builds redirect the route and strip the lab and its sample audio from the bundle. Keep it that way.
 - Do not overwrite existing files without reading them first.
 
@@ -70,7 +73,10 @@ src/utils/            generateCard (rarity/content logic), dreamCreate (validate
                       dreamDraft + draftStore (draft schema, parsing, ordered draft writes), dreamEdit, dreamDelete,
                       moodSelection (1–3 ordered moods, legacy `mood` support), dreamDates (calendar days), dreamView, stats, dates
 src/voice/            On-device speech: engine/ (SpeechEngine interface, WhisperEngine), models/ (catalog, ModelManager,
-                      expo-file-system adapter), errors, runtime (shared instances), lab/ (Voice Lab screen, samples)
+                      expo-file-system adapter), audio/ (capture driver, RecordingSession, PCM/WAV, temp recordings),
+                      eval/ (WER/CER, model comparison), errors, runtime (shared instances), lab/ (Voice Lab, samples)
+tests/voice/          node:test suites for src/voice (`npm run test:voice`); register.js loads TS + `@/`
+docs/voice-lab-testing.md  iPhone procedure for the Voice Lab microphone test and Base/Small comparison
 assets/voice-lab/     Voice Lab sample audio (development only; see its README for source and licence)
 Dream-Oasis-UI-Prototype/  (only on branch prototype/night-garden-ui) approved HTML reference
 ```

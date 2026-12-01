@@ -19,7 +19,16 @@ export type VoiceErrorCode =
   | 'audio-not-local'
   | 'sample-unavailable'
   | 'transcription-failed'
-  | 'benchmark-failed';
+  | 'benchmark-failed'
+  | 'mic-permission-denied'
+  | 'mic-unavailable'
+  | 'recording-busy'
+  | 'recording-start-failed'
+  | 'recording-interrupted'
+  | 'recording-format'
+  | 'recording-empty'
+  | 'recording-file-failed'
+  | 'audio-invalid';
 
 export const VOICE_ERROR_MESSAGES: Record<VoiceErrorCode, string> = {
   'engine-unavailable': 'The on-device speech engine is not part of this build. Use the Dream Oasis development build, not Expo Go.',
@@ -42,6 +51,15 @@ export const VOICE_ERROR_MESSAGES: Record<VoiceErrorCode, string> = {
   'sample-unavailable': 'The sample recording could not be prepared.',
   'transcription-failed': 'The recording could not be transcribed.',
   'benchmark-failed': 'The benchmark could not be completed.',
+  'mic-permission-denied': 'Dream Oasis is not allowed to use the microphone. You can allow it in Settings › Dream Oasis › Microphone; you can keep writing your dream by hand.',
+  'mic-unavailable': 'The microphone could not be checked in this build.',
+  'recording-busy': 'A recording is already in progress.',
+  'recording-start-failed': 'The microphone could not be started. Another app may be using it.',
+  'recording-interrupted': 'The recording stopped unexpectedly (for example, a call or another app took the microphone).',
+  'recording-format': 'The microphone delivered audio in an unexpected format, so the recording was discarded.',
+  'recording-empty': 'The recording is too short to transcribe.',
+  'recording-file-failed': 'The recording could not be saved for transcription.',
+  'audio-invalid': 'The audio file is not a valid 16-bit PCM WAV recording.',
 };
 
 export class VoiceError extends Error {

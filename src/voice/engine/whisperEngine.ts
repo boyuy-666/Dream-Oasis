@@ -6,7 +6,7 @@ import { TurboModuleRegistry } from 'react-native';
 import type * as WhisperRn from '../../../node_modules/whisper.rn/lib/typescript/index';
 
 import { toVoiceError, VoiceError } from '../errors';
-import { BenchmarkResult, EngineLoadInfo, isLocalFileUri, SpeechEngine, SpeechLanguage, TranscriptionResult } from './types';
+import { BenchmarkResult, EngineLoadInfo, isLocalFileUri, SpeechEngine, TranscribeFileOptions, TranscriptionResult } from './types';
 
 type WhisperContext = WhisperRn.WhisperContext;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -78,7 +78,7 @@ export class WhisperEngine implements SpeechEngine {
     if (ctx) await ctx.release();
   }
 
-  transcribeFile(audioUri: string, { language }: { language: SpeechLanguage }): { stop(): Promise<void>; promise: Promise<TranscriptionResult> } {
+  transcribeFile(audioUri: string, { language, threads }: TranscribeFileOptions): { stop(): Promise<void>; promise: Promise<TranscriptionResult> } {
     if (!isLocalFileUri(audioUri)) throw new VoiceError('audio-not-local', audioUri.split(':')[0]);
     const ctx = this.context;
     if (!ctx) throw new VoiceError('engine-not-loaded');
@@ -86,7 +86,7 @@ export class WhisperEngine implements SpeechEngine {
     const started = now();
     let job: ReturnType<WhisperContext['transcribe']>;
     try {
-      job = ctx.transcribe(audioUri, { language });
+      job = ctx.transcribe(audioUri, threads ? { language, maxThreads: threads } : { language });
     } catch (e) {
       this.busy = false;
       throw toVoiceError(e, 'transcription-failed');

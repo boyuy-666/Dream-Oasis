@@ -10,6 +10,7 @@ import { toVoiceError, VoiceError } from '../errors';
 import { modelUrl, WHISPER_MODEL_REPO, WHISPER_MODEL_REVISION, WHISPER_MODELS, WhisperModelId, getModelSpec } from '../models/catalog';
 import type { ModelStatus } from '../models/modelManager';
 import { getModelManager, getSpeechEngine } from '../runtime';
+import { MicrophoneTestCard } from './MicrophoneTestCard';
 import { LAB_SAMPLES, prepareLocalSample } from './samples';
 
 const MiB = (bytes: number) => `${(bytes / 1048576).toFixed(1)} MiB`;
@@ -77,6 +78,8 @@ export function VoiceLabScreen() {
   const [language, setLanguage] = useState<SpeechLanguage>('en');
   const [result, setResult] = useState<TranscriptionResult | null>(null);
   const [transcribeError, setTranscribeError] = useState<VoiceError | null>(null);
+  /** True while the Microphone Test uses the engine; the rest of the lab waits. */
+  const [micWork, setMicWork] = useState(false);
   const downloadRef = useRef<{ cancel(): void } | null>(null);
   const stopRef = useRef<(() => Promise<void>) | null>(null);
   const lastPercent = useRef(-1);
@@ -126,7 +129,7 @@ export function VoiceLabScreen() {
   }, []);
 
   const selectModel = (id: WhisperModelId) => {
-    if (busy) return;
+    if (busy || micWork) return;
     modelIdRef.current = id;
     setModelId(id);
     setModelError(null);
@@ -249,6 +252,7 @@ export function VoiceLabScreen() {
 
   const stop = () => { stopRef.current?.().catch(() => {}); };
 
+  const locked = !!busy || micWork;
   const st = statusText(status);
   const loadedHere = loadInfo !== null;
   const progress = status.state === 'downloading' ? status.bytesWritten / Math.max(1, status.totalBytes) : null;
@@ -307,14 +311,14 @@ export function VoiceLabScreen() {
             <Button label="Cancel download" variant="secondary" onPress={() => downloadRef.current?.cancel()} />
           ) : status.state === 'ready' ? (
             <>
-              <Button label="Verify integrity" variant="secondary" onPress={() => { verify().catch(() => {}); }} disabled={!!busy} loading={busy === 'verify'} loadingLabel="Hashing…" />
-              <Button label="Delete model" variant="quiet" icon="trash" onPress={() => { remove().catch(() => {}); }} disabled={!!busy} />
+              <Button label="Verify integrity" variant="secondary" onPress={() => { verify().catch(() => {}); }} disabled={locked} loading={busy === 'verify'} loadingLabel="Hashing…" />
+              <Button label="Delete model" variant="quiet" icon="trash" onPress={() => { remove().catch(() => {}); }} disabled={locked} />
             </>
           ) : (
             <>
-              <Button label={`Download ${MiB(spec.bytes)}`} onPress={() => { download().catch(() => {}); }} disabled={!!busy} />
+              <Button label={`Download ${MiB(spec.bytes)}`} onPress={() => { download().catch(() => {}); }} disabled={locked} />
               {status.state === 'untrusted' && status.reason === 'unverified' ? (
-                <Button label="Verify existing file" variant="secondary" onPress={() => { verify().catch(() => {}); }} disabled={!!busy} loading={busy === 'verify'} loadingLabel="Hashing…" />
+                <Button label="Verify existing file" variant="secondary" onPress={() => { verify().catch(() => {}); }} disabled={locked} loading={busy === 'verify'} loadingLabel="Hashing…" />
               ) : null}
             </>
           )}
@@ -327,8 +331,8 @@ export function VoiceLabScreen() {
         <Row label="Load time" value={loadInfo ? ms(loadInfo.loadMs) : '—'} />
         <ErrorLine error={engineError} />
         <View style={styles.actions}>
-          <Button label={loadedHere && engine.loadedModelId() === modelId ? 'Reload with Metal' : 'Load model with Metal'} onPress={() => { load().catch(() => {}); }} disabled={!!busy || status.state !== 'ready' || !available} loading={busy === 'load'} loadingLabel="Loading model…" />
-          <Button label="Release model" variant="secondary" onPress={() => { release().catch(() => {}); }} disabled={!!busy || !loadedHere} loading={busy === 'release'} />
+          <Button label={loadedHere && engine.loadedModelId() === modelId ? 'Reload with Metal' : 'Load model with Metal'} onPress={() => { load().catch(() => {}); }} disabled={locked || status.state !== 'ready' || !available} loading={busy === 'load'} loadingLabel="Loading model…" />
+          <Button label="Release model" variant="secondary" onPress={() => { release().catch(() => {}); }} disabled={locked || !loadedHere} loading={busy === 'release'} />
         </View>
       </GlassCard>
 
@@ -338,7 +342,7 @@ export function VoiceLabScreen() {
           {THREADS.map((n) => <Chip key={n} label={`${n} threads`} selected={threads === n} onPress={() => setThreads(n)} />)}
         </View>
         <ErrorLine error={benchError} />
-        <Button label="Run benchmark" variant="secondary" onPress={() => { bench().catch(() => {}); }} disabled={!!busy || !loadedHere} loading={busy === 'bench'} loadingLabel="Benchmarking…" />
+        <Button label="Run benchmark" variant="secondary" onPress={() => { bench().catch(() => {}); }} disabled={locked || !loadedHere} loading={busy === 'bench'} loadingLabel="Benchmarking…" />
         {benches.map((b, i) => (
           <View key={`${i}-${b.threads}`} style={styles.result}>
             <AppText variant="caption" color={colors.text}>{b.threads} threads · encode {ms(b.encodeMs)} · decode {ms(b.decodeMs)}</AppText>
@@ -365,7 +369,7 @@ export function VoiceLabScreen() {
           {busy === 'transcribe' ? (
             <Button label="Stop" variant="secondary" onPress={stop} />
           ) : (
-            <Button label="Transcribe sample" onPress={() => { transcribe().catch(() => {}); }} disabled={!!busy || !loadedHere} loading={busy === 'sample'} loadingLabel="Preparing sample…" />
+            <Button label="Transcribe sample" onPress={() => { transcribe().catch(() => {}); }} disabled={locked || !loadedHere} loading={busy === 'sample'} loadingLabel="Preparing sample…" />
           )}
         </View>
         {result ? (
@@ -374,11 +378,14 @@ export function VoiceLabScreen() {
             <Row label="Elapsed" value={ms(result.elapsedMs)} />
             <Row label="Real-time factor" value={`${(result.elapsedMs / (sample.durationSec * 1000)).toFixed(2)}× (${sample.durationSec} s audio)`} />
             <Row label="Language" value={result.language || language} />
+            <Row label="Threads" value="whisper.rn default (as in the Milestone 1 measurements)" />
             <Row label="Segments" value={String(result.segments.length)} />
             {result.aborted ? <Row label="Stopped" value="Stopped before the end" tone="warn" /> : null}
           </View>
         ) : null}
       </GlassCard>
+
+      <MicrophoneTestCard locked={!!busy} loadInfo={loadInfo} onActivity={setMicWork} onLoadInfo={setLoadInfo} />
     </Screen>
   );
 }

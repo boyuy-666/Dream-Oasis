@@ -36,6 +36,11 @@ export interface BenchmarkResult {
   config: string;
 }
 
+export interface TranscribeFileOptions {
+  language: SpeechLanguage;
+  threads?: number;
+}
+
 export interface SpeechEngine {
   readonly name: string;
   /** Engine library version (e.g. whisper.cpp), or null when unavailable. */
@@ -47,8 +52,11 @@ export interface SpeechEngine {
   /** Loads a model from a local file (`file://` URI or absolute path). Replaces any loaded model. */
   load(options: { modelId: string; modelUri: string; useGpu: boolean }): Promise<EngineLoadInfo>;
   release(): Promise<void>;
-  /** Transcribes a local audio file. Remote URLs are refused. */
-  transcribeFile(audioUri: string, options: { language: SpeechLanguage }): { stop(): Promise<void>; promise: Promise<TranscriptionResult> };
+  /**
+   * Transcribes a local audio file. Remote URLs are refused. `threads` is the CPU thread count
+   * for inference; when omitted the engine's own default is used.
+   */
+  transcribeFile(audioUri: string, options: TranscribeFileOptions): { stop(): Promise<void>; promise: Promise<TranscriptionResult> };
   bench(threads: number): Promise<BenchmarkResult>;
 }
 

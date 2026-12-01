@@ -42,6 +42,7 @@
     "tunnel": "expo start --tunnel",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint",
+    "test:voice": "node --test \"tests/voice/*.test.js\"",
     "doctor": "expo-doctor"
   },
   "private": true
