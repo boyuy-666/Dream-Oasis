@@ -74,6 +74,19 @@ Milestone 1 limitations
 - English sample only; Mandarin is tested with our own recordings in Milestone 2.
 - Language preference and recoverable unconfirmed transcripts are planned for later milestones.
 
+Milestone 1 configuration fixes (from Expo Doctor on the Mac, 17/20)
+- Splash: the top-level `splash` key is no longer in the SDK 58 app config schema (it was being
+  ignored, so builds showed the template's default launch screen). Moved to the `expo-splash-screen`
+  plugin with the same image, `#0F1613` background and `contain`, at `imageWidth: 200` (Expo's
+  default for this asset). The legacy full-screen behaviour is still available through
+  `enableFullScreenImage_legacy`, which Expo marks as deprecated. `assets/splash-icon.png` is still
+  Expo's placeholder artwork; a Night Garden splash image is a separate design task.
+- `expo-asset` (~58.0.21) is now a direct dependency, as `expo-audio` requires; same single copy
+  as before.
+- Outstanding, deliberately not applied (to isolate Whisper testing on a fixed baseline):
+  `expo` 58.0.25 → 58.1.0, `expo-router` 58.0.31 → 58.0.33, `expo-splash-screen` 58.0.14 → 58.0.15.
+  Expo Doctor will keep reporting these until they are taken in a separate, deliberate update.
+
 Next milestones: 2 offline transcription of recorded audio (incl. Mandarin) and model choice ·
 3 real-time capture and incremental transcription · 4 waveform and recording sheet ·
 5 Quick / Detailed Record integration · 6 Draft Auto-Save integration · 7 errors and cleanup ·
