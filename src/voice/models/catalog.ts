@@ -43,7 +43,14 @@ export const WHISPER_MODELS: readonly WhisperModelSpec[] = [
   },
 ];
 
+/** Default selection in the development-only Voice Lab (Base stays available for diagnostics). */
 export const DEFAULT_MODEL_ID: WhisperModelId = 'base-q5_1';
+
+/**
+ * The only model the app's voice recording uses: multilingual Whisper Small, Q5_1 (English and
+ * Mandarin). Downloaded on demand the first time voice recording is used; never bundled.
+ */
+export const PRODUCTION_MODEL_ID: WhisperModelId = 'small-q5_1';
 
 /** Download URL pinned to the immutable revision (never `main`). */
 export const modelUrl = (spec: WhisperModelSpec) =>

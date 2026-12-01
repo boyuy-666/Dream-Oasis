@@ -129,6 +129,23 @@ export function meterPosition(level: AudioLevel): number {
 }
 
 /**
+ * Splits one buffer into `parts` equal windows and returns each window's meter position (0…1).
+ * Used for the recording waveform, so it always reflects captured audio.
+ */
+export function chunkMeterLevels(bytes: Uint8Array, parts: number): number[] {
+  const samples = Math.floor(bytes.byteLength / 2);
+  const n = Math.max(1, Math.min(parts, samples));
+  if (samples === 0) return [];
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const start = Math.floor((i * samples) / n) * 2;
+    const end = Math.floor(((i + 1) * samples) / n) * 2;
+    out.push(meterPosition(measureLevel(bytes.subarray(start, end))));
+  }
+  return out;
+}
+
+/**
  * Collects PCM chunks up to a fixed byte limit (so memory stays bounded) and keeps whole frames
  * only. `append` returns how many bytes were accepted; once `full` is true further bytes are dropped.
  */

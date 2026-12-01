@@ -3,7 +3,8 @@ require('./register');
 const { describe, test } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { RecordingSession, isMicrophoneBusy } = require('@/voice/audio/recordingSession');
+const { RecordingSession, isMicrophoneBusy, whenMicrophoneFree, LEVEL_HISTORY } = require('@/voice/audio/recordingSession');
+const { chunkMeterLevels } = require('@/voice/audio/pcm');
 const { toMicPermission } = require('@/voice/audio/permission');
 
 const flush = () => new Promise((r) => setImmediate(r));
@@ -447,5 +448,54 @@ describe('recording: duplicates, stale callbacks and cleanup', () => {
     await session.stop();
     assert.equal(session.snapshot().state, 'recorded');
     assert.equal(driver.live, 0);
+  });
+});
+
+describe('recording: waveform levels and startup (Milestone 3)', () => {
+  test('S33 waveform levels come from captured audio: loud > quiet, silence = 0, history bounded', async () => {
+    const { clock, driver, session } = await newSession();
+    await session.start();
+    driver.emit(100, 0.6);
+    const loud = session.snapshot().levels;
+    assert.equal(loud.length, 4);
+    driver.emit(100, 0.01);
+    const quiet = session.snapshot().levels.slice(-4);
+    assert.ok(Math.min(...loud) > Math.max(...quiet));
+    driver.emit(100, 0);
+    assert.deepEqual(session.snapshot().levels.slice(-4), [0, 0, 0, 0]);
+    feed(driver, clock, 3000, 0.3);
+    assert.equal(session.snapshot().levels.length, LEVEL_HISTORY);
+    await session.stop();
+    assert.deepEqual(session.snapshot().levels, [], 'no waveform once stopped');
+  });
+  test('S34 chunkMeterLevels splits a buffer into equal windows', () => {
+    const bytes = new Uint8Array(3200);
+    const v = new DataView(bytes.buffer);
+    for (let i = 800; i < 1600; i++) v.setInt16(i * 2, 16000, true);
+    const levels = chunkMeterLevels(bytes, 4);
+    assert.equal(levels.length, 4);
+    assert.equal(levels[0], 0);
+    assert.ok(levels[2] > 0.8 && levels[3] > 0.8);
+    assert.deepEqual(chunkMeterLevels(new Uint8Array(0), 4), []);
+  });
+  test('S35 a native start that never answers fails in time but keeps the microphone locked until it settles', async () => {
+    const clock = manualClock();
+    const driver = fakeDriver({ deferStart: true });
+    const session = new RecordingSession(driver, { startTimeoutMs: 20 }, clock);
+    const started = session.start();
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(session.snapshot().state, 'failed');
+    assert.equal(session.snapshot().error.code, 'recording-start-failed');
+    assert.equal(isMicrophoneBusy(), true, 'native start may still be live');
+    assert.equal(await whenMicrophoneFree(10), false);
+    const freed = whenMicrophoneFree(1000);
+    driver.pendingStart();
+    assert.equal(await started, false);
+    assert.equal(await freed, true);
+    assert.equal(driver.live, 0, 'the late microphone handle is stopped');
+  });
+  test('S36 whenMicrophoneFree resolves immediately when nothing holds the microphone', async () => {
+    assert.equal(isMicrophoneBusy(), false);
+    assert.equal(await whenMicrophoneFree(1), true);
   });
 });

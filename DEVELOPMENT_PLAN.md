@@ -1,6 +1,6 @@
 # Dream Oasis — Development Plan
 
-Last updated: December 1, 2026. On `main`: **Development Build migration complete** (18/18 physical iPhone regression tests passed). In progress on `feature/voice-to-text`: **Voice-to-Text Milestone 1 verified on the iPhone** (11/11 acceptance checks); **Milestone 2** (microphone recording + offline transcription in the Voice Lab) implemented and validated in code, iPhone QA pending.
+Last updated: December 1, 2026. On `main`: **Development Build migration complete** (18/18 physical iPhone regression tests passed). In progress on `feature/voice-to-text`: **Voice-to-Text** — Milestone 1 verified on the iPhone (11/11); Milestone 2 English and Mandarin model comparisons succeeded on the iPhone (remaining stability checks pending); **Milestone 3** (end-to-end voice recording in Quick and Detailed Record, Whisper Small Q5_1) implemented and validated in code, iPhone testing pending.
 
 ## Phase 1 — Project initialization ✅
 - Expo SDK 58 + TypeScript + Expo Router scaffolded in the existing repo
@@ -29,7 +29,7 @@ Done on `main`:
 - ✅ Durable saving: a dream is reported saved only after storage accepts it; retries never duplicate or re-roll
 
 Remaining:
-- Voice-to-text capture (on-device Whisper) — **in progress**, see the section below
+- Voice-to-text capture (on-device Whisper) — **MVP implemented on `feature/voice-to-text`**, iPhone testing pending; see below
 - Search and filter by mood / rarity / date
 - Streaks and a morning reminder (local notifications)
 - Accessibility pass (Dynamic Type, VoiceOver)
@@ -46,6 +46,14 @@ Remaining:
 Approved approach: `whisper.rn` 0.7.4 (whisper.cpp, Metal GPU), `expo-audio` `AudioStream` behind
 a custom capture adapter, `expo-file-system` for model downloads; English and Mandarin; no cloud
 transcription, no paid services, no audio uploads.
+
+Final product decisions (Dec 1, 2026; supersede the earlier bundled-model and real-time plans)
+- **Production model: multilingual Whisper Small Q5_1 only** (190,085,487 bytes), downloaded on
+  demand the first time voice recording is used, after explicit confirmation; never bundled.
+  Reuses the pinned URL, size + SHA-256 verification and cache management. Base Q5_1 stays for
+  development diagnostics (Voice Lab) only. No Medium, Large or Turbo models.
+- **Record first, then transcribe automatically** when recording ends. No live transcription and
+  no inference while recording. All recognition on the device; English and Mandarin.
 
 **Milestone 1 — native foundation, model management, Voice Lab: ✅ verified on the iPhone (Dec 1, 2026)**
 - Dependencies: `whisper.rn` 0.7.4 (exact), `expo-audio` 58.0.12, `expo-file-system` 58.0.15,
@@ -127,8 +135,9 @@ Milestone 2 status
 - **Physical iPhone testing is still pending**: microphone capture, interruptions, audio
   session behaviour and all Base/Small measurements have only been verified in code and unit
   tests, not on the device.
-- **The default production model is not chosen.** Base and Small are compared in the Voice Lab;
-  the decision follows review of the device results in both languages.
+- Update (Milestone 3): the English and Mandarin model comparisons succeeded on the iPhone and
+  the product owner chose **Small Q5_1** as the production model. The remaining Milestone 2
+  stability checks are not marked passed until confirmed on the device.
 
 Milestone 2 known behaviour and limitations
 - Silence threshold: a recording whose peak stays below **−45 dBFS** is flagged "No speech
@@ -157,9 +166,58 @@ Milestone 2 known behaviour and limitations
   settled; only then are they deleted. Cleanup on opening or leaving the Lab skips in-use files.
 - Memory use is not measured.
 
-Next milestones: 3 real-time capture and incremental transcription · 4 waveform and recording sheet ·
-5 Quick / Detailed Record integration · 6 Draft Auto-Save integration · 7 errors and cleanup ·
-8 physical iPhone performance and regression testing.
+**Milestone 3 — end-to-end voice recording MVP: implemented (Dec 1, 2026), iPhone testing pending**
+- Entry point: a **Speak** button under the dream text in Quick and Detailed Record opens the
+  voice sheet (full screen). Writing by hand always works; nothing about the form changes until
+  the user presses **Add to dream**.
+- First use (`src/voice/flow/modelSetup.ts`): if Small Q5_1 is ready and verified, recording opens
+  directly. Otherwise a setup screen explains on-device, offline recognition and the ~190 MB
+  one-time download, with **Download** / **Maybe later**. Real progress (bytes written / total),
+  cancel, retry, insufficient-storage and network errors, SHA-256 verification status, eviction
+  ("iOS removed the voice model") and re-download. One download at a time app-wide; it continues
+  when the sheet is closed ("Continue writing") and shows its progress when reopened. A complete
+  file whose record was purged is re-verified instead of re-downloaded.
+- Recording: English / 中文 selector (remembered under `dream-oasis:voice-language:v1`), live
+  waveform from measured input levels (~25 ms windows), duration, status, **Finish recording**,
+  **Cancel**, privacy line. Permission is asked only when recording starts; denied → Open Settings.
+  60 s limit for this MVP (production target 10 minutes, after long-recording testing).
+- Transcription (`src/voice/flow/voiceFlow.ts`): starts automatically after Finish; loads Small if
+  needed (Metal requested, whisper.rn's CPU fallback), 2 threads; calm breathing-glow animation
+  with a truthful status (loading / transcribing / paused), no percentage; Cancel keeps the
+  recording for Retry. Never starts GPU work in the background: a backgrounded transcription is
+  aborted and resumes automatically on return.
+- Review: editable transcript; **Add to dream**, **Record again**, **Transcribe again** (e.g. after
+  switching language), **Discard**; "No words came through" for empty / non-speech output
+  (`[BLANK_AUDIO]`, `(music)`…); a warning for very quiet recordings and for phrases Whisper is
+  known to invent ("Thank you for watching", 字幕由…). Raw Whisper output is kept for the session.
+- Add to dream appends the reviewed text after the existing text as a new paragraph (existing text
+  kept exactly; empty text → the transcript); every other field is untouched; the text is handed
+  out once, so repeated taps cannot add it twice; the form change flows into the existing draft
+  auto-save. Cancel / Discard / failures leave the form and draft unchanged. No storage schema
+  change.
+- Resources: one transcription at a time; results of older runs ignored; temporary WAV deleted only
+  after the native job settled; closing the sheet aborts, waits, deletes the WAV, then releases
+  the model; reopening waits for that teardown; microphone start that never answers fails after
+  8 s while the lock is held until native start settles; orphaned WAVs removed on open.
+- Tests: 233 (`npm run test:voice`; 172 before + 61 new). Device guide: `docs/voice-recording-testing.md`.
+- Chinese script conversion: not added (needs approval). Proposal: `opencc-js` 1.4.2, MIT + Apache-2.0
+  (OpenCC dictionaries), no dependencies; only its Traditional→Simplified bundle (`t2cn`, ~109 KB,
+  ~53 KB gzipped) would be needed. Without it, Mandarin output may come back in Traditional
+  characters and is left for the user to edit.
+
+Milestone 3 known limitations
+- Not yet tested on the iPhone (UI layout was checked by type-checking, lint and bundle builds only).
+- 60-second recordings; the 10-minute target needs long-recording performance and memory tests.
+- The model lives in the app cache: iOS may remove it when storage is low; voice recording then
+  asks to download it again (internet needed); writing by hand always works. Downloads run in a
+  foreground session and may fail if the app is backgrounded for long; Retry restarts from zero.
+- An unconfirmed transcript is lost if the app is terminated (persistence is a later milestone).
+- Simplified/Traditional script is not normalised (see above); no punctuation or number clean-up.
+- Small is kept in memory while the voice sheet is open and released when it closes; peak memory
+  is not yet measured.
+
+Next: iPhone testing of the MVP · long recordings (towards 10 minutes) · unconfirmed transcript
+recovery · Chinese script conversion (if approved) · performance and regression testing.
 
 ## Phase 3 — Dream Cards & AI
 - Replace `generateCard` with a free-tier or on-device model behind the same interface
@@ -177,7 +235,8 @@ Next milestones: 3 real-time capture and incremental transcription · 4 waveform
   development builds currently use the free Personal Team.
 
 ## Open decisions
-- Default speech model (base vs. small) after the Milestone 2 device comparison is reviewed
-- Transcription thread count (2 is the initial test setting, not a proven optimum)
+- Transcription thread count (2 is the initial setting, not a proven optimum)
+- Chinese script conversion dependency (`opencc-js` t2cn proposed; needs approval)
+- Production recording limit beyond 60 s (target 10 minutes)
 - Which free AI provider / on-device model to use for interpretations
 - Whether to add cloud sync

@@ -1,0 +1,485 @@
+// Milestone 3: record → transcribe → review flow (VF).
+require('./register');
+const { describe, test } = require('node:test');
+const assert = require('node:assert/strict');
+
+const C = require('@/voice/models/catalog');
+const { ModelManager } = require('@/voice/models/modelManager');
+const { ModelSetup } = require('@/voice/flow/modelSetup');
+const { VoiceFlow, voiceTeardownSettled } = require('@/voice/flow/voiceFlow');
+const { RecordingSession, whenMicrophoneFree, isMicrophoneBusy } = require('@/voice/audio/recordingSession');
+const { RecordingStore } = require('@/voice/audio/recordingFiles');
+const { VOICE_LANGUAGE_KEY } = require('@/voice/preferences');
+const { fakeModelFs, fakeRecordingFs, fakeDriver, fakeEngine, memoryStorage, sleep, flush } = require('./fakes');
+
+const small = C.getModelSpec('small-q5_1');
+
+async function world(o = {}) {
+  const modelFs = fakeModelFs();
+  const manager = new ModelManager(modelFs);
+  if (o.modelReady !== false) await manager.download('small-q5_1').promise;
+  const setup = new ModelSetup(manager, 'small-q5_1');
+  const engine = fakeEngine(o.engine);
+  const recFs = fakeRecordingFs();
+  const store = new RecordingStore(recFs);
+  const driver = fakeDriver(o.driver);
+  const storage = memoryStorage();
+  if (o.language) storage.map.set(VOICE_LANGUAGE_KEY, o.language);
+  const sessions = [];
+  const flow = new VoiceFlow({
+    setup, manager, engine, store, storage, whenMicrophoneFree, modelId: 'small-q5_1',
+    createSession: () => { const s = new RecordingSession(driver, { stallMs: 60000, firstChunkMs: 60000 }); sessions.push(s); return s; },
+  });
+  const steps = [];
+  flow.subscribe((s) => { const k = s.view.step + (s.view.phase ? ':' + s.view.phase : ''); if (steps.at(-1) !== k) steps.push(k); });
+  return { modelFs, manager, setup, engine, recFs, store, driver, storage, flow, steps, sessions };
+}
+const view = (w) => w.flow.snapshot().view;
+async function until(w, step, ms = 3000) {
+  const end = Date.now() + ms;
+  while (view(w).step !== step) {
+    if (Date.now() > end) throw new Error(`timed out waiting for ${step}; at ${JSON.stringify(view(w)).slice(0, 200)}`);
+    await sleep(2);
+  }
+  return view(w);
+}
+/** Records `ms` of audio (default 1.5 s) and finishes. */
+async function speak(w, ms = 1500, amplitude = 0.3) {
+  await until(w, 'recording');
+  while (view(w).rec.state !== 'recording') await sleep(1);
+  for (let t = 0; t < ms; t += 100) w.driver.emit(100, amplitude);
+  w.flow.finishRecording();
+}
+async function done(w) {
+  await w.flow.dispose();
+  await voiceTeardownSettled(2000);
+  assert.equal(isMicrophoneBusy(), false);
+}
+
+describe('opening: setup routing', () => {
+  test('VF1 ready model: the microphone opens directly (no setup), permission asked only now', async () => {
+    const w = await world({ driver: { permission: 'undetermined' } });
+    assert.equal(w.driver.prompts, 0);
+    await w.flow.open();
+    await until(w, 'recording');
+    assert.ok(!w.steps.includes('setup'));
+    assert.equal(w.driver.prompts, 1);
+    await done(w);
+  });
+  test('VF2 missing model: setup first, microphone untouched; Download → ready → Start recording', async () => {
+    const w = await world({ modelReady: false });
+    await w.flow.open();
+    const v = await until(w, 'setup');
+    assert.deepEqual(v.setup, { kind: 'needs-download', reason: 'missing' });
+    assert.equal(w.driver.starts, 0);
+    w.flow.download();
+    while (view(w).setup.kind !== 'ready') await sleep(2);
+    assert.equal(w.driver.starts, 0, 'recording does not start by itself after the download');
+    await w.flow.startRecording();
+    await until(w, 'recording');
+    await done(w);
+  });
+  test('VF3 Maybe Later from setup: closes, nothing downloaded, nothing recorded', async () => {
+    const w = await world({ modelReady: false });
+    await w.flow.open();
+    await until(w, 'setup');
+    await w.flow.discard();
+    assert.deepEqual(view(w), { step: 'closed', reason: 'discarded' });
+    assert.ok(!w.modelFs.log.some((l) => l.includes('small')));
+    assert.equal(w.driver.starts, 0);
+    await done(w);
+  });
+  test('VF4 Start recording is refused while the model is not ready', async () => {
+    const w = await world({ modelReady: false });
+    await w.flow.open();
+    await until(w, 'setup');
+    await w.flow.startRecording();
+    assert.equal(view(w).step, 'setup');
+    assert.equal(w.driver.starts, 0);
+    await done(w);
+  });
+});
+
+describe('record then transcribe', () => {
+  test('VF5 no inference while recording; after Finish: Small loads (Metal requested), 2 threads, review', async () => {
+    const w = await world();
+    await w.flow.open();
+    await speak(w, 1500);
+    assert.ok(!w.engine.log.some((l) => l.startsWith('transcribe')), 'nothing transcribed while recording');
+    const v = await until(w, 'review');
+    assert.equal(v.text, 'I was walking through a quiet garden.');
+    assert.equal(v.rawText, 'I was walking through a quiet garden.');
+    assert.ok(w.engine.log.some((l) => l === `load small-q5_1 gpu=true file:///cache/voice-models/${small.fileName}`));
+    assert.ok(w.engine.log.some((l) => /^transcribe file:\/\/\/cache\/voice-recordings\/rec-\d{13}-[a-z0-9]{8}\.wav en threads=2$/.test(l)));
+    assert.deepEqual(w.steps.slice(0, 2), ['starting', 'recording']);
+    assert.ok(w.steps.includes('transcribing:loading') && w.steps.includes('transcribing:transcribing'));
+    assert.equal(w.driver.live, 0, 'microphone released before transcription');
+    await done(w);
+  });
+  test('VF6 the temporary WAV exists only while the native job runs, and is deleted after it settles', async () => {
+    const w = await world({ engine: {} });
+    w.engine.hold = true;
+    await w.flow.open();
+    await speak(w);
+    await until(w, 'transcribing');
+    while (!w.engine.pending.length) await sleep(1);
+    assert.equal(w.recFs.files.size, 1);
+    w.engine.pending[0](false);
+    await until(w, 'review');
+    await flush();
+    assert.equal(w.recFs.files.size, 0);
+    await done(w);
+  });
+  test('VF7 cancel transcription: file kept until the native abort settles; recording kept for Retry', async () => {
+    const w = await world();
+    w.engine.hold = true;
+    await w.flow.open();
+    await speak(w);
+    while (!w.engine.pending.length) await sleep(1);
+    const cancelling = w.flow.cancelTranscription();
+    assert.equal(view(w).step, 'transcription-error');
+    assert.equal(w.recFs.files.size, 1, 'not deleted while whisper may still read it');
+    await cancelling;
+    await sleep(5);
+    assert.ok(w.engine.log.includes('abort-requested') && w.engine.log.includes('native-aborted'));
+    assert.equal(w.recFs.files.size, 0);
+    assert.ok(w.flow.snapshot().recordingMs >= 1500);
+    w.engine.hold = false;
+    w.flow.retry();
+    assert.equal((await until(w, 'review')).text, 'I was walking through a quiet garden.');
+    assert.equal(w.driver.starts, 1, 'retry reuses the recording');
+    await done(w);
+  });
+  test('VF8 retry while the previous native job is still settling never overlaps jobs; only the newest result counts', async () => {
+    const w = await world();
+    w.engine.hold = true;
+    await w.flow.open();
+    await speak(w);
+    while (!w.engine.pending.length) await sleep(1);
+    w.engine.text = 'first';
+    await w.flow.cancelTranscription();
+    w.flow.retry();
+    w.engine.text = 'second';
+    await sleep(10);
+    while (w.engine.pending.length < 2) await sleep(1);
+    w.engine.pending[1](false);
+    assert.equal((await until(w, 'review')).text, 'second');
+    assert.ok(!w.engine.log.includes('OVERLAP'));
+    await done(w);
+  });
+  test('VF9 transcription failure keeps the recording; Retry works without recording again', async () => {
+    const w = await world();
+    w.engine.failTranscribe = new Error('whisper_full failed');
+    await w.flow.open();
+    await speak(w);
+    const v = await until(w, 'transcription-error');
+    assert.equal(v.error.code, 'transcription-failed');
+    assert.equal(v.needsModel, false);
+    assert.equal(w.recFs.files.size, 0);
+    w.engine.failTranscribe = null;
+    w.flow.retry();
+    await until(w, 'review');
+    assert.equal(w.driver.starts, 1);
+    await done(w);
+  });
+  test('VF10 model purged after setup: error asks to download again; after download the kept recording is transcribed', async () => {
+    const w = await world();
+    await w.flow.open();
+    await until(w, 'recording');
+    w.modelFs.files.delete(small.fileName); // iOS purges the cache while recording
+    await speak(w);
+    const v = await until(w, 'transcription-error');
+    assert.equal(v.error.code, 'model-evicted');
+    assert.equal(v.needsModel, true);
+    await w.flow.redownloadModel();
+    assert.deepEqual(view(w).setup, { kind: 'needs-download', reason: 'evicted' });
+    w.flow.download();
+    while (view(w).setup.kind !== 'ready') await sleep(2);
+    w.flow.transcribeKeptRecording();
+    await until(w, 'review');
+    assert.equal(w.driver.starts, 1);
+    await done(w);
+  });
+  test('VF11 no meaningful text ([BLANK_AUDIO]) → no-speech with Retry / Record again', async () => {
+    const w = await world({ engine: { text: ' [BLANK_AUDIO] ' } });
+    await w.flow.open();
+    await speak(w, 1500, 0.0004);
+    assert.deepEqual(await until(w, 'no-speech'), { step: 'no-speech', silent: true });
+    await w.flow.recordAgain();
+    await until(w, 'recording');
+    await done(w);
+  });
+  test('VF12 silent recording or a known invented phrase → review with a hallucination warning', async () => {
+    const quiet = await world({ engine: { text: 'Thank you.' } });
+    await quiet.flow.open();
+    await speak(quiet, 1500, 0.0004);
+    const a = await until(quiet, 'review');
+    assert.equal(a.silent, true);
+    assert.equal(a.possibleHallucination, true);
+    await done(quiet);
+    const loud = await world({ engine: { text: '字幕由Amara.org社区提供' } });
+    await loud.flow.open();
+    await speak(loud, 1500, 0.3);
+    const b = await until(loud, 'review');
+    assert.equal(b.silent, false);
+    assert.equal(b.possibleHallucination, true);
+    await done(loud);
+  });
+  test('VF13 microphone permission denied → mic-error, no engine work', async () => {
+    const w = await world({ driver: { permission: 'undetermined', promptAnswer: 'blocked' } });
+    await w.flow.open();
+    const v = await until(w, 'mic-error');
+    assert.equal(v.error.code, 'mic-permission-denied');
+    assert.equal(v.permission, 'blocked');
+    assert.equal(w.engine.log.length, 0);
+    await done(w);
+  });
+  test('VF14 Cancel while recording discards and closes; microphone released, nothing transcribed', async () => {
+    const w = await world();
+    await w.flow.open();
+    await until(w, 'recording');
+    w.driver.emit(500);
+    await w.flow.cancelRecording();
+    assert.deepEqual(view(w), { step: 'closed', reason: 'discarded' });
+    assert.equal(w.driver.live, 0);
+    assert.ok(!w.engine.log.some((l) => l.startsWith('transcribe')));
+    await done(w);
+  });
+});
+
+describe('review and confirmation', () => {
+  test('VF15 Add to Dream returns the reviewed text exactly once, then the flow is closed', async () => {
+    const w = await world();
+    await w.flow.open();
+    await speak(w);
+    await until(w, 'review');
+    assert.equal(w.flow.confirm(), 'I was walking through a quiet garden.');
+    assert.equal(w.flow.confirm(), null);
+    assert.equal(w.flow.confirm(), null);
+    assert.deepEqual(view(w), { step: 'closed', reason: 'confirmed' });
+    await done(w);
+  });
+  test('VF16 edited text is what gets added (trimmed); empty text cannot be added', async () => {
+    const w = await world();
+    await w.flow.open();
+    await speak(w);
+    await until(w, 'review');
+    w.flow.setReviewText('   ');
+    assert.equal(w.flow.confirm(), null);
+    assert.equal(view(w).step, 'review');
+    w.flow.setReviewText('  A quiet garden, and a lantern.  ');
+    assert.equal(w.flow.snapshot().view.rawText, 'I was walking through a quiet garden.', 'raw output kept for the session');
+    assert.equal(w.flow.confirm(), 'A quiet garden, and a lantern.');
+    await done(w);
+  });
+  test('VF17 Record again drops the transcript and records anew; Discard closes without text', async () => {
+    const w = await world();
+    await w.flow.open();
+    await speak(w);
+    await until(w, 'review');
+    await w.flow.recordAgain();
+    await until(w, 'recording');
+    assert.equal(w.flow.snapshot().recordingMs, 0);
+    await speak(w);
+    await until(w, 'review');
+    await w.flow.discard();
+    assert.equal(w.flow.confirm(), null);
+    assert.equal(w.driver.starts, 2);
+    await done(w);
+  });
+});
+
+describe('language preference', () => {
+  test('VF18 remembered language is used; changing it is saved and used by the next transcription', async () => {
+    const w = await world({ language: 'zh' });
+    await w.flow.open();
+    await until(w, 'recording');
+    await flush();
+    assert.equal(w.flow.snapshot().language, 'zh');
+    await speak(w);
+    await until(w, 'review');
+    assert.ok(w.engine.log.some((l) => / zh threads=2$/.test(l)));
+    w.flow.setLanguage('en');
+    assert.equal(w.storage.map.get(VOICE_LANGUAGE_KEY), 'en');
+    w.flow.retry();
+    await until(w, 'transcribing');
+    await until(w, 'review');
+    assert.ok(w.engine.log.filter((l) => l.startsWith('transcribe')).at(-1).includes(' en threads=2'));
+    await done(w);
+  });
+  test('VF19 language cannot change mid-transcription', async () => {
+    const w = await world();
+    w.engine.hold = true;
+    await w.flow.open();
+    await speak(w);
+    await until(w, 'transcribing');
+    w.flow.setLanguage('zh');
+    assert.equal(w.flow.snapshot().language, 'en');
+    w.engine.hold = false;
+    while (!w.engine.pending.length) await sleep(1);
+    w.engine.pending[0](false);
+    await until(w, 'review');
+    await done(w);
+  });
+});
+
+describe('lifecycle and resources', () => {
+  test('VF20 backgrounded during transcription: abort, pause, then resume automatically when active', async () => {
+    const w = await world();
+    w.engine.hold = true;
+    await w.flow.open();
+    await speak(w);
+    while (!w.engine.pending.length) await sleep(1);
+    w.flow.handleAppState('background');
+    assert.deepEqual(view(w), { step: 'transcribing', phase: 'paused' });
+    await sleep(5);
+    assert.ok(w.engine.log.includes('native-aborted'));
+    assert.equal(view(w).phase, 'paused');
+    w.engine.hold = false;
+    w.flow.handleAppState('active');
+    assert.equal((await until(w, 'review')).text, 'I was walking through a quiet garden.');
+    assert.ok(!w.engine.log.includes('OVERLAP'));
+    await done(w);
+  });
+  test('VF21 backgrounded while recording: recording stops and keeps audio; transcription waits for the foreground', async () => {
+    const w = await world();
+    await w.flow.open();
+    await until(w, 'recording');
+    while (view(w).rec.state !== 'recording') await sleep(1);
+    for (let i = 0; i < 15; i++) w.driver.emit(100);
+    w.flow.handleAppState('background');
+    await sleep(10);
+    assert.deepEqual(view(w), { step: 'transcribing', phase: 'paused' });
+    assert.ok(!w.engine.log.some((l) => l.startsWith('transcribe') || l.startsWith('load')), 'no GPU work in the background');
+    w.flow.handleAppState('active');
+    await until(w, 'review');
+    await done(w);
+  });
+  test('VF22 closing during transcription: abort → native settles → WAV deleted → engine released (in that order)', async () => {
+    const w = await world();
+    w.engine.hold = true;
+    await w.flow.open();
+    await speak(w);
+    while (!w.engine.pending.length) await sleep(1);
+    const order = [];
+    const origRelease = w.store.release.bind(w.store);
+    w.store.release = (n) => { order.push('file-released'); return origRelease(n); };
+    const origEngineRelease = w.engine.release;
+    w.engine.release = async () => { order.push('engine-released'); return origEngineRelease(); };
+    const origLog = w.engine.log.push.bind(w.engine.log);
+    w.engine.log.push = (x) => { if (x === 'native-aborted' || x === 'abort-requested') order.push(x); return origLog(x); };
+    await w.flow.dispose();
+    assert.deepEqual(order, ['abort-requested', 'native-aborted', 'file-released', 'engine-released']);
+    assert.equal(w.recFs.files.size, 0);
+    assert.equal(w.engine.loaded, null);
+    await done(w);
+  });
+  test('VF23 reopening while the previous flow is still releasing waits for it (no overlap, mic free)', async () => {
+    const a = await world();
+    a.engine.hold = true;
+    await a.flow.open();
+    await speak(a);
+    while (!a.engine.pending.length) await sleep(1);
+    a.engine.release = async () => { await sleep(30); a.engine.loaded = null; a.engine.log.push('release'); };
+    const closing = a.flow.dispose();
+    const b = new VoiceFlow({
+      setup: a.setup, manager: a.manager, engine: a.engine, store: a.store, storage: a.storage, whenMicrophoneFree, modelId: 'small-q5_1',
+      createSession: () => new RecordingSession(a.driver, { stallMs: 60000, firstChunkMs: 60000 }),
+    });
+    const opening = b.open();
+    await sleep(5);
+    assert.equal(b.snapshot().view.step, 'starting', 'waits for the previous teardown');
+    await closing;
+    await opening;
+    assert.equal(b.snapshot().view.step, 'recording');
+    assert.ok(!a.engine.log.includes('OVERLAP'));
+    await b.dispose();
+    await voiceTeardownSettled(2000);
+  });
+  test('VF24 orphaned WAVs are cleaned on open; a file still in use is never deleted', async () => {
+    const w = await world();
+    w.recFs.files.set('rec-1764547200000-abcdefgh.wav', new Uint8Array(44));
+    const inUse = w.store.save(new Uint8Array(32000), { sampleRate: 16000, channels: 1 });
+    await w.flow.open();
+    await until(w, 'recording');
+    assert.deepEqual([...w.recFs.files.keys()], [inUse.name]);
+    w.store.release(inUse.name);
+    await done(w);
+  });
+  test('VF25 dispose while the microphone start is still pending keeps the lock until native settles', async () => {
+    const w = await world({ driver: { startPending: true } });
+    const opening = w.flow.open();
+    while (!w.driver.resolveStart) await sleep(1);
+    const closing = w.flow.dispose();
+    await sleep(5);
+    assert.equal(isMicrophoneBusy(), true);
+    w.driver.resolveStart();
+    await closing;
+    await opening;
+    await voiceTeardownSettled(2000);
+    assert.equal(w.driver.live, 0);
+    assert.equal(isMicrophoneBusy(), false);
+  });
+  test('VF26 "inactive" (permission prompt, Control Center) never pauses transcription', async () => {
+    const w = await world();
+    await w.flow.open();
+    await speak(w);
+    w.flow.handleAppState('inactive');
+    await until(w, 'review');
+    assert.ok(!w.steps.includes('transcribing:paused'));
+    w.flow.handleAppState('active');
+    await done(w);
+  });
+  test('VF27 Continue writing: closing the sheet keeps the download going; reopening shows real progress, then ready', async () => {
+    const w = await world({ modelReady: false });
+    w.modelFs.holdDownload = true;
+    await w.flow.open();
+    await until(w, 'setup');
+    w.flow.download();
+    while (typeof w.modelFs.release !== 'function') await sleep(2); // download is mid-way (held)
+    await w.flow.dispose(); // "Continue writing" closes the sheet
+    await voiceTeardownSettled(2000);
+    assert.equal(w.manager.isDownloading('small-q5_1'), true, 'download survives closing the sheet');
+    const again = new VoiceFlow({
+      setup: w.setup, manager: w.manager, engine: w.engine, store: w.store, storage: w.storage, whenMicrophoneFree, modelId: 'small-q5_1',
+      createSession: () => new RecordingSession(w.driver, { stallMs: 60000, firstChunkMs: 60000 }),
+    });
+    await again.open();
+    const shown = again.snapshot().view;
+    assert.equal(shown.step, 'setup');
+    assert.equal(shown.setup.kind, 'downloading');
+    assert.ok(shown.setup.bytesWritten > 0 && shown.setup.totalBytes === small.bytes);
+    again.download(); // tapping Download again never starts a second download
+    w.modelFs.holdDownload = false;
+    w.modelFs.release();
+    while (again.snapshot().view.setup.kind !== 'ready') await sleep(2);
+    assert.equal(w.modelFs.log.filter((l) => l.startsWith('dl ')).length, 1);
+    assert.equal(w.driver.starts, 0, 'recording waits for Start recording');
+    await again.startRecording();
+    assert.equal(again.snapshot().view.step, 'recording');
+    await again.dispose();
+    await voiceTeardownSettled(2000);
+  });
+  test('VF28 rapid background/foreground toggles during transcription: one result, no overlapping native jobs', async () => {
+    const w = await world();
+    w.engine.hold = true;
+    await w.flow.open();
+    await speak(w);
+    while (!w.engine.pending.length) await sleep(1);
+    const reviews = [];
+    w.flow.subscribe((s) => { if (s.view.step === 'review') reviews.push(s.view.text); });
+    for (let i = 0; i < 5; i++) {
+      w.flow.handleAppState('background');
+      w.flow.handleAppState('active');
+    }
+    await sleep(20);
+    w.engine.hold = false;
+    for (const finish of w.engine.pending) finish(false); // late native completions of older runs
+    await until(w, 'review');
+    await sleep(20);
+    assert.ok(!w.engine.log.includes('OVERLAP'));
+    assert.equal(new Set(reviews).size, 1);
+    assert.equal(w.recFs.files.size, 0, 'every run released its WAV');
+    await done(w);
+  });
+});

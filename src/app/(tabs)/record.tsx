@@ -18,6 +18,8 @@ import { DreamValidationError } from '@/utils/dreamCreate';
 import { formatDreamDateChip } from '@/utils/dreamDates';
 import { buildDreamInput, commitPending, DraftFields, RecordMode } from '@/utils/dreamDraft';
 import { moodSelectionError } from '@/utils/moodSelection';
+import { addDictationToForm } from '@/voice/transcript';
+import { VoiceSheet } from '@/voice/ui/VoiceSheet';
 
 const MIN_LENGTH = MIN_DREAM_LENGTH;
 const SAMPLE = {
@@ -69,6 +71,8 @@ export default function RecordScreen() {
   const [exitError, setExitError] = useState<string | null>(null);
   const [recoveryBusy, setRecoveryBusy] = useState(false);
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
+  /** Voice sheet (speak the dream). Its transcript is added only after "Add to dream". */
+  const [voiceOpen, setVoiceOpen] = useState(false);
   const scrollRef = useRef<ScrollViewInstance>(null);
   const moodY = useRef(0);
 
@@ -162,6 +166,13 @@ export default function RecordScreen() {
   });
   const toggleTag = (t: string) => setForm((f) => ({ ...f, tags: f.tags.includes(t) ? f.tags.filter((x) => x !== t) : [...f.tags, t] }));
 
+  /** Appends confirmed dictation after what is already written; nothing else in the form changes. */
+  const addDictation = (transcript: string) => {
+    setForm((f) => addDictationToForm(f, transcript));
+    if (addDictationToForm(form, transcript).text.trim().length >= MIN_LENGTH) setError(null);
+    AccessibilityInfo.announceForAccessibility('Added to your dream');
+  };
+
   const save = async () => {
     if (phase !== 'idle' || draft.gate !== 'editing') return;
     // Both checks run so every problem is shown at once; nothing is created unless both pass.
@@ -233,10 +244,24 @@ export default function RecordScreen() {
       error={error}
       footer={
         <View style={styles.meta}>
-          <Pressable style={styles.sample} onPress={() => { setForm((f) => ({ ...f, text: SAMPLE.text, title: f.title || SAMPLE.title })); setError(null); }} accessibilityRole="button" hitSlop={4}>
-            <Icon name="sparkle" size={14} color={colors.glow} />
-            <AppText variant="caption" color={colors.textSecondary}>Use a sample dream</AppText>
-          </Pressable>
+          <View style={styles.metaActions}>
+            <Pressable
+              style={({ pressed }) => [styles.speak, pressed && { opacity: 0.8 }]}
+              onPress={() => { if (phase === 'idle') setVoiceOpen(true); }}
+              disabled={phase !== 'idle'}
+              accessibilityRole="button"
+              accessibilityLabel="Speak your dream"
+              accessibilityHint="Records your voice and transcribes it on this iPhone. You review the text before it is added."
+              hitSlop={4}
+            >
+              <Icon name="mic" size={15} color={colors.glow} />
+              <AppText variant="caption" color={colors.text} style={{ fontFamily: fonts.bodySemibold }}>Speak</AppText>
+            </Pressable>
+            <Pressable style={styles.sample} onPress={() => { setForm((f) => ({ ...f, text: SAMPLE.text, title: f.title || SAMPLE.title })); setError(null); }} accessibilityRole="button" hitSlop={4}>
+              <Icon name="sparkle" size={14} color={colors.glow} />
+              <AppText variant="caption" color={colors.textSecondary}>Use a sample dream</AppText>
+            </Pressable>
+          </View>
           <AppText variant="caption" color={colors.textMuted}>{count} {count === 1 ? 'word' : 'words'}</AppText>
         </View>
       }
@@ -393,6 +418,7 @@ export default function RecordScreen() {
         onConfirm={(key) => { setForm((f) => ({ ...f, dreamDate: key, dateTouched: true })); setPickerOpen(false); }}
         onCancel={() => setPickerOpen(false)}
       />
+      {voiceOpen ? <VoiceSheet onClose={() => setVoiceOpen(false)} onAddToDream={addDictation} /> : null}
       <RecordExitDraftDialog
         visible={exitOpen}
         busy={exitBusy}
@@ -417,7 +443,9 @@ const styles = StyleSheet.create({
   field: { gap: 8 },
   labelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  meta: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  meta: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  metaActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, flexShrink: 1 },
+  speak: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: colors.glowA08, borderWidth: 1, borderColor: colors.glowA32 },
   sample: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: colors.paperA06, borderWidth: 1, borderColor: colors.border },
   tokenField: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, padding: 8, borderRadius: radius.md, backgroundColor: colors.surfaceSunk, borderWidth: 1, borderColor: colors.border },
   token: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32, paddingLeft: 12, paddingRight: 10, borderRadius: radius.pill, backgroundColor: colors.paperA06, borderWidth: 1, borderColor: colors.border },

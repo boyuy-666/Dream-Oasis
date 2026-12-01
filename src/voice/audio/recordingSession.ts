@@ -15,6 +15,7 @@ import { VoiceError, VoiceErrorCode } from '../errors';
 import {
   AudioLevel,
   BoundedPcmBuffer,
+  chunkMeterLevels,
   isSilent,
   LevelAccumulator,
   MAX_RECORDING_MS,
@@ -76,7 +77,13 @@ export interface RecordingSnapshot {
   peakDbfs: number;
   error: VoiceError | null;
   result: RecordedAudio | null;
+  /** Recent meter positions (0…1), oldest first, one per ~25 ms of captured audio (waveform). */
+  levels: number[];
 }
+
+/** Waveform history kept in snapshots: 64 windows ≈ 1.6 s of audio. */
+export const LEVEL_HISTORY = 64;
+const LEVEL_WINDOWS_PER_CHUNK = 4;
 
 export interface RecordingClock {
   now(): number;
@@ -94,6 +101,11 @@ export interface RecordingSessionOptions {
   firstChunkMs?: number;
   /** Watchdog / timer update interval. */
   tickMs?: number;
+  /**
+   * How long the native microphone start may take. After that the attempt fails; the
+   * microphone stays locked until the native start actually settles, and is then stopped.
+   */
+  startTimeoutMs?: number;
 }
 
 const systemClock: RecordingClock = {
@@ -104,10 +116,39 @@ const systemClock: RecordingClock = {
 
 /** The session currently holding the microphone, app-wide. */
 let microphoneOwner: RecordingSession | null = null;
+let freeWaiters: (() => void)[] = [];
 
-/** True while any session is requesting permission, starting, recording or stopping. */
+function setMicrophoneOwner(owner: RecordingSession | null) {
+  microphoneOwner = owner;
+  if (owner === null && freeWaiters.length) {
+    const waiters = freeWaiters;
+    freeWaiters = [];
+    for (const w of waiters) w();
+  }
+}
+
+/** True while any session is requesting permission, starting, recording, stopping or still releasing. */
 export function isMicrophoneBusy(): boolean {
   return microphoneOwner !== null;
+}
+
+/**
+ * Resolves true once no session holds the microphone (for example after a previous recording's
+ * native teardown), or false after `timeoutMs`.
+ */
+export function whenMicrophoneFree(timeoutMs: number): Promise<boolean> {
+  if (microphoneOwner === null) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    let done = false;
+    const timer = setTimeout(() => finish(microphoneOwner === null), timeoutMs);
+    function finish(free: boolean) {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve(free);
+    }
+    freeWaiters.push(() => finish(true));
+  });
 }
 
 export class RecordingSession {
@@ -119,6 +160,7 @@ export class RecordingSession {
   private readonly stallMs: number;
   private readonly firstChunkMs: number;
   private readonly tickMs: number;
+  private readonly startTimeoutMs: number;
 
   private generation = 0;
   private state: RecordingState = 'idle';
@@ -130,6 +172,7 @@ export class RecordingSession {
   private buffer: BoundedPcmBuffer;
   private levels = new LevelAccumulator();
   private lastLevel: AudioLevel = SILENT_LEVEL;
+  private levelHistory: number[] = [];
   private startedAt = 0;
   private lastChunkAt = 0;
   private chunks = 0;
@@ -149,6 +192,7 @@ export class RecordingSession {
     this.stallMs = options.stallMs ?? 1500;
     this.firstChunkMs = options.firstChunkMs ?? 3000;
     this.tickMs = options.tickMs ?? 100;
+    this.startTimeoutMs = options.startTimeoutMs ?? 8000;
     this.buffer = new BoundedPcmBuffer(this.format, this.maxMs);
   }
 
@@ -163,6 +207,7 @@ export class RecordingSession {
       peakDbfs: this.state === 'recording' ? this.lastLevel.peakDbfs : -Infinity,
       error: this.error,
       result: this.result,
+      levels: this.state === 'recording' ? this.levelHistory.slice() : [],
     };
   }
 
@@ -188,7 +233,7 @@ export class RecordingSession {
    */
   async start(): Promise<boolean> {
     if (isActiveRecordingState(this.state) || microphoneOwner !== null) return false;
-    microphoneOwner = this;
+    setMicrophoneOwner(this);
     const gen = ++this.generation;
     this.resetCapture();
     this.error = null;
@@ -218,13 +263,26 @@ export class RecordingSession {
     this.lastChunkAt = this.startedAt;
     let handle: CaptureHandle;
     this.startInFlight = true;
+    const native = this.driver.start(this.format, (chunk) => this.onChunk(gen, chunk));
+    // A native start that never settles fails the attempt after `startTimeoutMs`, but keeps the
+    // microphone locked (startInFlight) until it does settle; a late handle is then stopped.
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const timeout = new Promise<'timeout'>((resolve) => { timer = setTimeout(() => resolve('timeout'), this.startTimeoutMs); });
     try {
-      handle = await this.driver.start(this.format, (chunk) => this.onChunk(gen, chunk));
+      const first = await Promise.race([native, timeout]);
+      if (first === 'timeout') {
+        if (gen === this.generation && this.state === 'starting') this.fail('recording-start-failed', 'microphone did not start in time');
+        handle = await native; // keep the lock until native start settles
+      } else {
+        handle = first;
+      }
     } catch (e) {
       this.startInFlight = false;
       if (gen === this.generation && this.state === 'starting') this.fail('recording-start-failed', e);
       else this.releaseOwnership();
       return false;
+    } finally {
+      if (timer) clearTimeout(timer);
     }
     this.startInFlight = false;
     if (gen !== this.generation) {
@@ -318,6 +376,8 @@ export class RecordingSession {
     const accepted = this.buffer.append(bytes);
     if (accepted > 0) this.levels.add(bytes.subarray(0, accepted));
     this.lastLevel = measureLevel(bytes);
+    for (const l of chunkMeterLevels(bytes, LEVEL_WINDOWS_PER_CHUNK)) this.levelHistory.push(l);
+    if (this.levelHistory.length > LEVEL_HISTORY) this.levelHistory.splice(0, this.levelHistory.length - LEVEL_HISTORY);
     this.lastChunkAt = this.clock.now();
     this.chunks++;
     if (this.state === 'recording' && this.buffer.full) {
@@ -381,7 +441,7 @@ export class RecordingSession {
   private releaseOwnership() {
     if (microphoneOwner !== this) return;
     if (isActiveRecordingState(this.state) || this.handle || this.startInFlight || this.pendingReleases > 0) return;
-    microphoneOwner = null;
+    setMicrophoneOwner(null);
   }
 
   private clearTicker() {
@@ -393,6 +453,7 @@ export class RecordingSession {
     this.buffer.clear();
     this.levels = new LevelAccumulator();
     this.lastLevel = SILENT_LEVEL;
+    this.levelHistory = [];
     this.chunks = 0;
   }
 
