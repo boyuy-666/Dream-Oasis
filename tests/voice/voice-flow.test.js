@@ -10,7 +10,7 @@ const { VoiceFlow, voiceTeardownSettled } = require('@/voice/flow/voiceFlow');
 const { RecordingSession, whenMicrophoneFree, isMicrophoneBusy } = require('@/voice/audio/recordingSession');
 const { RecordingStore } = require('@/voice/audio/recordingFiles');
 const { VOICE_LANGUAGE_KEY } = require('@/voice/preferences');
-const { fakeModelFs, fakeRecordingFs, fakeDriver, fakeEngine, memoryStorage, sleep, flush } = require('./fakes');
+const { fakeModelFs, fakeRecordingFs, fakeDriver, fakeEngine, memoryStorage, flush, waitFor, gate } = require('./fakes');
 
 const small = C.getModelSpec('small-q5_1');
 
@@ -35,18 +35,16 @@ async function world(o = {}) {
   return { modelFs, manager, setup, engine, recFs, store, driver, storage, flow, steps, sessions };
 }
 const view = (w) => w.flow.snapshot().view;
-async function until(w, step, ms = 3000) {
-  const end = Date.now() + ms;
-  while (view(w).step !== step) {
-    if (Date.now() > end) throw new Error(`timed out waiting for ${step}; at ${JSON.stringify(view(w)).slice(0, 200)}`);
-    await sleep(2);
-  }
+async function until(w, step, ms = 5000) {
+  await waitFor(() => view(w).step === step, `flow step ${step} (now ${JSON.stringify(view(w)).slice(0, 160)})`, ms);
   return view(w);
 }
+/** Waits for the fake engine to have started `n` native transcriptions. */
+const nativeJobs = (w, n = 1) => waitFor(() => w.engine.pending.length >= n, `${n} native transcription job(s)`);
+const recordingLive = (w) => waitFor(() => view(w).step === 'recording' && view(w).rec.state === 'recording', 'the microphone to be recording');
 /** Records `ms` of audio (default 1.5 s) and finishes. */
 async function speak(w, ms = 1500, amplitude = 0.3) {
-  await until(w, 'recording');
-  while (view(w).rec.state !== 'recording') await sleep(1);
+  await recordingLive(w);
   for (let t = 0; t < ms; t += 100) w.driver.emit(100, amplitude);
   w.flow.finishRecording();
 }
@@ -73,7 +71,7 @@ describe('opening: setup routing', () => {
     assert.deepEqual(v.setup, { kind: 'needs-download', reason: 'missing' });
     assert.equal(w.driver.starts, 0);
     w.flow.download();
-    while (view(w).setup.kind !== 'ready') await sleep(2);
+    await waitFor(() => view(w).setup.kind === 'ready', 'the model to be ready');
     assert.equal(w.driver.starts, 0, 'recording does not start by itself after the download');
     await w.flow.startRecording();
     await until(w, 'recording');
@@ -122,7 +120,7 @@ describe('record then transcribe', () => {
     await w.flow.open();
     await speak(w);
     await until(w, 'transcribing');
-    while (!w.engine.pending.length) await sleep(1);
+    await nativeJobs(w);
     assert.equal(w.recFs.files.size, 1);
     w.engine.pending[0](false);
     await until(w, 'review');
@@ -135,14 +133,15 @@ describe('record then transcribe', () => {
     w.engine.hold = true;
     await w.flow.open();
     await speak(w);
-    while (!w.engine.pending.length) await sleep(1);
+    await nativeJobs(w);
     const cancelling = w.flow.cancelTranscription();
     assert.equal(view(w).step, 'transcription-error');
     assert.equal(w.recFs.files.size, 1, 'not deleted while whisper may still read it');
     await cancelling;
-    await sleep(5);
+    await waitFor(() => w.engine.log.includes('native-aborted'), 'the native abort to settle');
+    await waitFor(() => w.recFs.files.size === 0, 'the WAV to be released after the native job settled');
     assert.ok(w.engine.log.includes('abort-requested') && w.engine.log.includes('native-aborted'));
-    assert.equal(w.recFs.files.size, 0);
+    assert.ok(w.engine.log.indexOf('abort-requested') < w.engine.log.indexOf('native-aborted'));
     assert.ok(w.flow.snapshot().recordingMs >= 1500);
     w.engine.hold = false;
     w.flow.retry();
@@ -155,13 +154,12 @@ describe('record then transcribe', () => {
     w.engine.hold = true;
     await w.flow.open();
     await speak(w);
-    while (!w.engine.pending.length) await sleep(1);
+    await nativeJobs(w);
     w.engine.text = 'first';
     await w.flow.cancelTranscription();
     w.flow.retry();
     w.engine.text = 'second';
-    await sleep(10);
-    while (w.engine.pending.length < 2) await sleep(1);
+    await nativeJobs(w, 2);
     w.engine.pending[1](false);
     assert.equal((await until(w, 'review')).text, 'second');
     assert.ok(!w.engine.log.includes('OVERLAP'));
@@ -194,7 +192,7 @@ describe('record then transcribe', () => {
     await w.flow.redownloadModel();
     assert.deepEqual(view(w).setup, { kind: 'needs-download', reason: 'evicted' });
     w.flow.download();
-    while (view(w).setup.kind !== 'ready') await sleep(2);
+    await waitFor(() => view(w).setup.kind === 'ready', 'the model to be ready');
     w.flow.transcribeKeptRecording();
     await until(w, 'review');
     assert.equal(w.driver.starts, 1);
@@ -316,7 +314,7 @@ describe('language preference', () => {
     w.flow.setLanguage('zh');
     assert.equal(w.flow.snapshot().language, 'en');
     w.engine.hold = false;
-    while (!w.engine.pending.length) await sleep(1);
+    await nativeJobs(w);
     w.engine.pending[0](false);
     await until(w, 'review');
     await done(w);
@@ -329,10 +327,11 @@ describe('lifecycle and resources', () => {
     w.engine.hold = true;
     await w.flow.open();
     await speak(w);
-    while (!w.engine.pending.length) await sleep(1);
+    await nativeJobs(w);
     w.flow.handleAppState('background');
     assert.deepEqual(view(w), { step: 'transcribing', phase: 'paused' });
-    await sleep(5);
+    await waitFor(() => w.engine.log.includes('native-aborted'), 'the background abort to settle');
+    await flush(10);
     assert.ok(w.engine.log.includes('native-aborted'));
     assert.equal(view(w).phase, 'paused');
     w.engine.hold = false;
@@ -344,11 +343,11 @@ describe('lifecycle and resources', () => {
   test('VF21 backgrounded while recording: recording stops and keeps audio; transcription waits for the foreground', async () => {
     const w = await world();
     await w.flow.open();
-    await until(w, 'recording');
-    while (view(w).rec.state !== 'recording') await sleep(1);
+    await recordingLive(w);
     for (let i = 0; i < 15; i++) w.driver.emit(100);
     w.flow.handleAppState('background');
-    await sleep(10);
+    await waitFor(() => view(w).step === 'transcribing', 'the stopped recording to reach transcription');
+    await flush(10);
     assert.deepEqual(view(w), { step: 'transcribing', phase: 'paused' });
     assert.ok(!w.engine.log.some((l) => l.startsWith('transcribe') || l.startsWith('load')), 'no GPU work in the background');
     w.flow.handleAppState('active');
@@ -360,7 +359,7 @@ describe('lifecycle and resources', () => {
     w.engine.hold = true;
     await w.flow.open();
     await speak(w);
-    while (!w.engine.pending.length) await sleep(1);
+    await nativeJobs(w);
     const order = [];
     const origRelease = w.store.release.bind(w.store);
     w.store.release = (n) => { order.push('file-released'); return origRelease(n); };
@@ -379,16 +378,19 @@ describe('lifecycle and resources', () => {
     a.engine.hold = true;
     await a.flow.open();
     await speak(a);
-    while (!a.engine.pending.length) await sleep(1);
-    a.engine.release = async () => { await sleep(30); a.engine.loaded = null; a.engine.log.push('release'); };
+    await nativeJobs(a);
+    const slowRelease = gate(); // native model release still running when the sheet is reopened
+    a.engine.release = async () => { await slowRelease.promise; a.engine.loaded = null; a.engine.log.push('release'); };
     const closing = a.flow.dispose();
     const b = new VoiceFlow({
       setup: a.setup, manager: a.manager, engine: a.engine, store: a.store, storage: a.storage, whenMicrophoneFree, modelId: 'small-q5_1',
       createSession: () => new RecordingSession(a.driver, { stallMs: 60000, firstChunkMs: 60000 }),
     });
     const opening = b.open();
-    await sleep(5);
+    await flush(10);
     assert.equal(b.snapshot().view.step, 'starting', 'waits for the previous teardown');
+    assert.equal(a.driver.starts, 1, 'the new sheet has not touched the microphone yet');
+    slowRelease.open();
     await closing;
     await opening;
     assert.equal(b.snapshot().view.step, 'recording');
@@ -409,9 +411,9 @@ describe('lifecycle and resources', () => {
   test('VF25 dispose while the microphone start is still pending keeps the lock until native settles', async () => {
     const w = await world({ driver: { startPending: true } });
     const opening = w.flow.open();
-    while (!w.driver.resolveStart) await sleep(1);
+    await waitFor(() => typeof w.driver.resolveStart === 'function', 'the native microphone start to be pending');
     const closing = w.flow.dispose();
-    await sleep(5);
+    await flush(10);
     assert.equal(isMicrophoneBusy(), true);
     w.driver.resolveStart();
     await closing;
@@ -436,7 +438,7 @@ describe('lifecycle and resources', () => {
     await w.flow.open();
     await until(w, 'setup');
     w.flow.download();
-    while (typeof w.modelFs.release !== 'function') await sleep(2); // download is mid-way (held)
+    await w.modelFs.whenHeld(); // download is mid-way (held at 2 of 4 progress steps)
     await w.flow.dispose(); // "Continue writing" closes the sheet
     await voiceTeardownSettled(2000);
     assert.equal(w.manager.isDownloading('small-q5_1'), true, 'download survives closing the sheet');
@@ -452,7 +454,7 @@ describe('lifecycle and resources', () => {
     again.download(); // tapping Download again never starts a second download
     w.modelFs.holdDownload = false;
     w.modelFs.release();
-    while (again.snapshot().view.setup.kind !== 'ready') await sleep(2);
+    await waitFor(() => again.snapshot().view.setup.kind === 'ready', 'the continued download to finish');
     assert.equal(w.modelFs.log.filter((l) => l.startsWith('dl ')).length, 1);
     assert.equal(w.driver.starts, 0, 'recording waits for Start recording');
     await again.startRecording();
@@ -465,20 +467,22 @@ describe('lifecycle and resources', () => {
     w.engine.hold = true;
     await w.flow.open();
     await speak(w);
-    while (!w.engine.pending.length) await sleep(1);
+    await nativeJobs(w);
     const reviews = [];
     w.flow.subscribe((s) => { if (s.view.step === 'review') reviews.push(s.view.text); });
     for (let i = 0; i < 5; i++) {
       w.flow.handleAppState('background');
       w.flow.handleAppState('active');
     }
-    await sleep(20);
+    await waitFor(() => w.engine.log.includes('native-aborted'), 'the first native job to abort');
     w.engine.hold = false;
     for (const finish of w.engine.pending) finish(false); // late native completions of older runs
     await until(w, 'review');
-    await sleep(20);
+    await waitFor(() => w.recFs.files.size === 0, 'every run to release its WAV');
+    await flush(10); // any stale run would have published by now
     assert.ok(!w.engine.log.includes('OVERLAP'));
     assert.equal(new Set(reviews).size, 1);
+    assert.equal(reviews.length, 1, 'exactly one result is shown');
     assert.equal(w.recFs.files.size, 0, 'every run released its WAV');
     await done(w);
   });

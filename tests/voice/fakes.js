@@ -4,12 +4,39 @@ const C = require('@/voice/models/catalog');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const flush = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
 
+/**
+ * Waits until `condition()` is true, checking after every turn of the event loop. Bounded: fails
+ * with `description` after `timeoutMs` instead of hanging. Use this, never a fixed sleep, before
+ * asserting on asynchronous progress (timer granularity differs between machines; ~15.6 ms on Windows).
+ */
+async function waitFor(condition, description, timeoutMs = 5000) {
+  const deadline = Date.now() + timeoutMs;
+  while (!condition()) {
+    if (Date.now() > deadline) throw new Error(`timed out after ${timeoutMs} ms waiting for: ${description}`);
+    await new Promise((r) => setImmediate(r));
+    if (!condition()) await sleep(1);
+  }
+}
+
+/** A promise the test resolves by hand (deterministic stand-in for slow native work). */
+function gate() {
+  let open;
+  const promise = new Promise((r) => { open = r; });
+  return { promise, open };
+}
+
 /** ModelFileSystem with scripted downloads (same behaviour as the Milestone 1 tests). */
 function fakeModelFs(o = {}) {
   const files = new Map();
   const log = [];
   const fs = {
     files, log, free: o.free ?? 10e9, failDownload: false, delayMs: o.delayMs ?? 2, hash: o.hash, holdDownload: false, release: null,
+    held: false,
+    heldWaiters: [],
+    /** Resolves once a download with `holdDownload` is paused at its hold point (after 2 of 4 progress steps). */
+    whenHeld() {
+      return fs.held ? Promise.resolve() : new Promise((r) => fs.heldWaiters.push(r));
+    },
     ensureDir() {},
     exists: (n) => files.has(n),
     size: (n) => (files.has(n) ? files.get(n).size : null),
@@ -31,7 +58,13 @@ function fakeModelFs(o = {}) {
           if (cancelled) throw new Error('cancelled by user');
           if (fs.failDownload && i === 2) throw new Error('The Internet connection appears to be offline.');
           onProgress(Math.round((spec.bytes * i) / 4), spec.bytes);
-          if (fs.holdDownload && i === 2) await new Promise((r) => { fs.release = r; });
+          if (fs.holdDownload && i === 2) {
+            await new Promise((r) => {
+              fs.release = () => { fs.held = false; r(); };
+              fs.held = true;
+              for (const w of fs.heldWaiters.splice(0)) w();
+            });
+          }
         }
         files.set(name, { size: spec.bytes, sha: fs.hash ?? spec.sha256 });
       })();
@@ -129,4 +162,4 @@ function memoryStorage() {
   return { map, async getItem(k) { return map.has(k) ? map.get(k) : null; }, async setItem(k, v) { map.set(k, v); }, async removeItem(k) { map.delete(k); } };
 }
 
-module.exports = { sleep, flush, fakeModelFs, fakeRecordingFs, fakeDriver, fakeEngine, memoryStorage };
+module.exports = { sleep, flush, waitFor, gate, fakeModelFs, fakeRecordingFs, fakeDriver, fakeEngine, memoryStorage };

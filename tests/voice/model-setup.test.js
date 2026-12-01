@@ -6,15 +6,11 @@ const assert = require('node:assert/strict');
 const C = require('@/voice/models/catalog');
 const { ModelManager, MANIFEST_FILE } = require('@/voice/models/modelManager');
 const { ModelSetup } = require('@/voice/flow/modelSetup');
-const { fakeModelFs, sleep, flush } = require('./fakes');
+const { fakeModelFs, flush, waitFor } = require('./fakes');
 
 const small = C.getModelSpec('small-q5_1');
-const until = async (setup, kind, ms = 2000) => {
-  const end = Date.now() + ms;
-  while (setup.snapshot().kind !== kind) {
-    if (Date.now() > end) throw new Error(`timed out waiting for ${kind}; at ${setup.snapshot().kind}`);
-    await sleep(2);
-  }
+const until = async (setup, kind, ms = 5000) => {
+  await waitFor(() => setup.snapshot().kind === kind, `setup state ${kind} (now ${setup.snapshot().kind})`, ms);
   return setup.snapshot();
 };
 const make = (o) => {
@@ -38,7 +34,7 @@ describe('setup routing', () => {
   test('MS2 missing model → needs-download; nothing is downloaded without confirmation', async () => {
     const { fs, setup } = make();
     assert.deepEqual(await setup.check(), { kind: 'needs-download', reason: 'missing' });
-    await sleep(10);
+    await flush(10); // give any (wrongly) started download a chance to show up
     assert.ok(!fs.log.some((l) => l.startsWith('dl ')));
   });
   test('MS3 ready, verified model → ready (setup bypassed)', async () => {
@@ -123,7 +119,8 @@ describe('download lifecycle', () => {
     await setup.check();
     setup.startDownload();
     await until(setup, 'downloading');
-    await sleep(20);
+    await fs.whenHeld(); // genuinely mid-download: 2 of 4 progress steps written
+    assert.equal(setup.snapshot().bytesWritten, Math.round(small.bytes / 2));
     setup.cancelDownload();
     assert.deepEqual(await until(setup, 'needs-download'), { kind: 'needs-download', reason: 'missing' });
     assert.ok(![...fs.files.keys()].some((n) => n.startsWith('ggml-small')));
@@ -158,9 +155,13 @@ describe('download lifecycle', () => {
     const { fs, manager, setup } = make();
     fs.holdDownload = true;
     const lab = manager.download('small-q5_1');
-    await sleep(10);
-    assert.equal((await setup.check()).kind, 'downloading');
+    await fs.whenHeld(); // the Voice Lab download is mid-way (deterministic, no fixed sleep)
+    assert.equal(manager.isDownloading('small-q5_1'), true);
+    const shown = await setup.check();
+    assert.equal(shown.kind, 'downloading');
+    assert.equal(shown.bytesWritten, Math.round(small.bytes / 2), 'real progress of the other download');
     setup.startDownload();
+    await flush(10); // a second download would have logged by now
     assert.equal(fs.log.filter((l) => l.startsWith('dl ')).length, 1);
     fs.holdDownload = false;
     fs.release();

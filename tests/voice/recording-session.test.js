@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 
 const { RecordingSession, isMicrophoneBusy, whenMicrophoneFree, LEVEL_HISTORY } = require('@/voice/audio/recordingSession');
 const { chunkMeterLevels } = require('@/voice/audio/pcm');
+const { waitFor } = require('./fakes');
 const { toMicPermission } = require('@/voice/audio/permission');
 
 const flush = () => new Promise((r) => setImmediate(r));
@@ -483,7 +484,7 @@ describe('recording: waveform levels and startup (Milestone 3)', () => {
     const driver = fakeDriver({ deferStart: true });
     const session = new RecordingSession(driver, { startTimeoutMs: 20 }, clock);
     const started = session.start();
-    await new Promise((r) => setTimeout(r, 40));
+    await waitFor(() => session.snapshot().state !== 'requesting-permission' && session.snapshot().state !== 'starting', 'the start timeout to fire');
     assert.equal(session.snapshot().state, 'failed');
     assert.equal(session.snapshot().error.code, 'recording-start-failed');
     assert.equal(isMicrophoneBusy(), true, 'native start may still be live');
