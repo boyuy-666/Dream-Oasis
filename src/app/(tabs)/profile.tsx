@@ -40,6 +40,21 @@ export default function ProfileScreen() {
           <AppText variant="caption" color={colors.textSecondary} style={{ flex: 1 }}>Your dreams are stored only on this device.</AppText>
         </View>
       </GlassCard>
+
+      {__DEV__ ? (
+        <Pressable
+          onPress={() => router.push('/dev/voice-lab')}
+          style={({ pressed }) => [styles.devRow, pressed && { opacity: 0.8 }]}
+          accessibilityRole="button"
+          accessibilityLabel="Open Voice Lab, development only"
+        >
+          <View style={{ flex: 1, gap: 2 }}>
+            <AppText variant="label" color={colors.textSecondary}>Development only</AppText>
+            <AppText variant="bodyStrong">Voice Lab</AppText>
+          </View>
+          <Icon name="chevron" size={18} color={colors.textSecondary} />
+        </Pressable>
+      ) : null}
     </Screen>
   );
 }
@@ -50,4 +65,5 @@ const styles = StyleSheet.create({
   avatar: { width: 84, height: 84, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderWidth: 1, borderColor: 'rgba(201,232,107,0.3)', marginBottom: spacing.xs },
   stats: { flexDirection: 'row', gap: 10 },
   privacy: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  devRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 64, paddingHorizontal: spacing.lg, borderRadius: radius.lg, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.borderStrong },
 });

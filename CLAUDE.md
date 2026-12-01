@@ -2,7 +2,7 @@
 
 AI-powered dream journaling and Dream Card collection app. React Native + Expo (SDK 58.0.25 — do not upgrade or downgrade) + TypeScript + Expo Router. Tested on a physical iPhone through an Expo **development build** (`expo-dev-client`), compiled locally on a Mac.
 
-**Status (Nov 30, 2026):** Development Build migration complete — 18/18 physical iPhone regression tests passed. Next: Voice-to-Text (not started on `main`). Roadmap and done list: `DEVELOPMENT_PLAN.md`.
+**Status (Dec 1, 2026):** Development Build migration complete on `main` (18/18 physical iPhone regression tests passed). Voice-to-Text Milestone 1 (on-device Whisper foundation + development-only Voice Lab) is on branch `feature/voice-to-text`, not merged; physical iPhone QA pending. Roadmap and done list: `DEVELOPMENT_PLAN.md`.
 
 ## Workflow (hybrid, verified)
 | Where | Role |
@@ -35,6 +35,14 @@ Run `typecheck` and `lint` before declaring any task done.
 - Install Expo-managed packages with `npx expo install <pkg>`. If the Expo API is unreachable, take versions from `node_modules/expo/bundledNativeModules.json`.
 - Do not create, commit or hand-edit `ios/` or `android/` (Continuous Native Generation; both are gitignored). Only the Mac generates `ios/`, locally, via `npx expo run:ios`. Change native settings through `app.json` / config plugins instead.
 - Expo changes every SDK: check https://docs.expo.dev/versions/v58.0.0/ rather than trusting memory.
+
+## Voice-to-Text rules (`src/voice/`)
+- On-device only: `whisper.rn` 0.7.4 (whisper.cpp, Metal). No cloud transcription, no audio uploads. Models and audio are accepted only as local `file://` paths.
+- Models: official `ggerganov/whisper.cpp` on Hugging Face, pinned to revision `5359861c739e955e79d9a303bcbc70fb988958b1`; exact byte size and SHA-256 per file live in `src/voice/models/catalog.ts` and are verified after every download. Never point at `main` or skip verification.
+- Storage: `Paths.cache/voice-models` (iOS `Library/Caches`): excluded from iCloud backup, but iOS may purge it at any time. Call `ModelManager.prepareForLoad()` before every model initialization; never trust a remembered status. A purged model reports `evicted` and needs a re-download (internet required); manual dream recording must keep working without it.
+- Model deletion only touches files inside `voice-models`; never clear other caches or user data.
+- Import `whisper.rn` as in `engine/whisperEngine.ts`: types from `whisper.rn/lib/typescript/index` (type-only) and runtime `require('whisper.rn/index')` (the package exports only sub-paths). It needs the `buffer` package (pure JS).
+- The Voice Lab (`src/app/dev/voice-lab.tsx`) is development-only: release builds redirect the route and strip the lab and its sample audio from the bundle. Keep it that way.
 - Do not overwrite existing files without reading them first.
 
 ## Layout
@@ -46,6 +54,7 @@ src/app/            Expo Router routes only
   card/[id].tsx       Card detail (iOS modal sheet; Edit, Delete, Share)
   edit/[id].tsx       Edit Dream (full-screen; Unsaved Changes guard)
   calendar.tsx        Dream Calendar (opened from Collection)
+  dev/voice-lab.tsx   Voice Lab (development builds only; redirects in release)
 src/art/botanical.ts  Night Garden SVG engine: 10 motifs, card back, ornaments, decor
 src/components/ui/    AppText, Art, Button, Chip, DreamRow, GlassCard, Icon, Screen, Segmented, StatTile, TextField,
                       MoodSelector, DreamDatePicker, CalendarGrid, GardenDialog, UnsavedChangesDialog,
@@ -60,6 +69,9 @@ src/store/            DreamsContext (AsyncStorage key `dream-oasis:dreams:v1` �
 src/utils/            generateCard (rarity/content logic), dreamCreate (validated, draftId-idempotent creation),
                       dreamDraft + draftStore (draft schema, parsing, ordered draft writes), dreamEdit, dreamDelete,
                       moodSelection (1–3 ordered moods, legacy `mood` support), dreamDates (calendar days), dreamView, stats, dates
+src/voice/            On-device speech: engine/ (SpeechEngine interface, WhisperEngine), models/ (catalog, ModelManager,
+                      expo-file-system adapter), errors, runtime (shared instances), lab/ (Voice Lab screen, samples)
+assets/voice-lab/     Voice Lab sample audio (development only; see its README for source and licence)
 Dream-Oasis-UI-Prototype/  (only on branch prototype/night-garden-ui) approved HTML reference
 ```
 Import with the `@/` alias (maps to `src/`).
