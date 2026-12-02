@@ -3,6 +3,12 @@
  * this, so the Whisper implementation can be replaced without touching them or dream storage.
  */
 export type SpeechLanguage = 'en' | 'zh';
+/**
+ * Language passed to the recognizer. 'auto' lets Whisper detect the spoken language and
+ * transcribe in it (production); a fixed language is used only by the development Voice Lab.
+ */
+export type RecognitionLanguage = SpeechLanguage | 'auto';
+export const AUTO_DETECT: RecognitionLanguage = 'auto';
 
 export interface EngineLoadInfo {
   modelId: string;
@@ -18,7 +24,7 @@ export interface TranscriptionSegment { text: string; startMs: number; endMs: nu
 
 export interface TranscriptionResult {
   text: string;
-  /** Language the engine reports for the audio. */
+  /** Language the engine reports for the audio (with 'auto': the detected language, e.g. "en", "zh"). */
   language: string;
   segments: TranscriptionSegment[];
   /** Wall-clock transcription time in milliseconds (measured). */
@@ -37,7 +43,7 @@ export interface BenchmarkResult {
 }
 
 export interface TranscribeFileOptions {
-  language: SpeechLanguage;
+  language: RecognitionLanguage;
   threads?: number;
 }
 

@@ -437,3 +437,96 @@ describe('dream and draft preservation', () => {
     await settleAll();
   });
 });
+
+describe('Milestone 3.2: remaining lifecycle issues', () => {
+  test('LC17 (A) backgrounded while waiting for the microphone: capture never starts; no automatic restart on return', async () => {
+    const w = await world({ microphoneWaitMs: 2000 });
+    const other = new RecordingSession(fakeDriver(), { stallMs: 60000, firstChunkMs: 60000 });
+    await other.start(); // another session still holds the microphone
+    const opening = w.flow.open();
+    await waitFor(() => view(w.flow).step === 'starting' && isMicrophoneBusy(), 'the flow to wait for the microphone');
+    await flush(5);
+    w.flow.handleAppState('background');
+    await other.cancel(); // the microphone becomes free while the app is in the background
+    await opening;
+    assert.deepEqual(view(w.flow), { step: 'interrupted' });
+    assert.equal(w.driver.starts, 0, 'no capture in the background');
+    w.flow.handleAppState('active');
+    await flush(10);
+    assert.equal(view(w.flow).step, 'interrupted');
+    assert.equal(w.driver.starts, 0, 'returning does not start the microphone');
+    await w.flow.startRecording(); // only the user's tap
+    await live(w.flow);
+    assert.equal(w.driver.starts, 1);
+  });
+  test('LC18 (A) backgrounded while waiting for a previous sheet\'s cleanup: no capture after the wait', async () => {
+    const w = await world({ cleanupWaitMs: 2000 });
+    await w.flow.open();
+    await speak(w);
+    await until(w.flow, 'review');
+    const slow = gate();
+    const release = w.engine.release;
+    w.engine.release = async () => { await slow.promise; return release(); };
+    w.flow.discard();
+    const closing = w.flow.dispose();
+    const next = w.make();
+    const opening = next.open();
+    await flush(10);
+    assert.equal(view(next).step, 'starting');
+    next.handleAppState('background');
+    slow.open();
+    await closing;
+    await opening;
+    assert.deepEqual(view(next), { step: 'interrupted' });
+    assert.equal(w.driver.starts, 1, 'only the first sheet ever started the microphone');
+  });
+  test('LC19 (C) Retry while the previous native job is unresolved: bounded wait → busy (no overlapping job); Retry succeeds once it settles', async () => {
+    const engine = whisperLikeEngine();
+    const w = await world({ engine, cleanupWaitMs: 40 });
+    await w.flow.open();
+    await speak(w);
+    await waitFor(() => engine.active !== null, 'job 1');
+    engine.abortGate = gate(); // the abort never gets a pool thread: job 1 keeps running natively
+    void w.flow.cancelTranscription();
+    w.flow.retry();
+    const v = await until(w.flow, 'busy', 'the bounded wait to end in a busy state');
+    assert.deepEqual(v, { step: 'busy', reason: 'transcription' });
+    assert.equal(engine.jobs, 1, 'no second native job was started');
+    assert.equal(w.recFs.files.size, 1, 'the WAV job 1 may still read is kept');
+    await w.flow.retryBusy();
+    assert.deepEqual(view(w.flow), { step: 'busy', reason: 'transcription' }, 'still unresolved: still busy, never overlapping');
+    assert.equal(engine.jobs, 1);
+    engine.abortGate.open(); // the abort finally runs; job 1 settles; its WAV is released
+    await waitFor(() => w.recFs.files.size === 0, 'job 1 to settle and release its WAV');
+    const retrying = w.flow.retryBusy();
+    await waitFor(() => engine.active !== null, 'job 2 after Retry');
+    engine.active.finish(false);
+    await retrying;
+    const r = await until(w.flow, 'review');
+    assert.equal(r.text, 'A quiet garden. #2');
+    assert.ok(!engine.log.includes('OVERLAP'));
+    assert.ok(!engine.log.includes('abort-hits-job2'));
+    assert.equal(w.flow.snapshot().recordingMs, 1500, 'the original recording was reused');
+  });
+  test('LC20 (C) Close from the busy state dismisses safely; native cleanup still completes in order', async () => {
+    const engine = whisperLikeEngine();
+    const w = await world({ engine, cleanupWaitMs: 40 });
+    const o = owner();
+    const controller = new VoiceSheetController(() => w.flow);
+    const unmount = controller.mount(() => o.handlers, () => {});
+    await speak(w);
+    await waitFor(() => engine.active !== null, 'job 1');
+    engine.abortGate = gate();
+    controller.run((f) => { void f.cancelTranscription(); });
+    controller.run((f) => f.retry());
+    await until(w.flow, 'busy');
+    controller.run((f) => f.discard());
+    assert.equal(o.closes, 1);
+    unmount();
+    engine.abortGate.open();
+    await settleAll();
+    assert.equal(w.recFs.files.size, 0);
+    assert.equal(engine.loaded, null, 'model released after the native job settled');
+  });
+});
+

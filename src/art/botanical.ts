@@ -237,7 +237,12 @@ ${haloDefs(u)}</defs><rect width="240" height="260" fill="url(#${u}-bg)"/>${back
 }
 
 /** Card back: botanical lattice, ring inscription and night-bloom emblem (viewBox 300 × 452). */
-export function renderCardBack(): string {
+/**
+ * Face-down card. `tagline` is the localized inscription under the emblem (the "DREAM OASIS ·
+ * NIGHT GARDEN" ring is brand lettering and stays as designed). Chinese taglines use the system
+ * Chinese font without italic.
+ */
+export function renderCardBack(tagline = 'a dream is growing', cjk = false): string {
   const u = `b${++uid}`;
   let corners = '';
   ([[30, 34, 0], [270, 34, 90], [270, 418, 180], [30, 418, 270]] as number[][]).forEach(([x, y, a]) => {
@@ -257,7 +262,7 @@ ${ring}<circle cx="150" cy="226" r="88" fill="none" stroke="${C.lichen}" stroke-
 <text fill="${C.lichen}" font-family="InstrumentSans_600SemiBold" font-size="8.4" letter-spacing="2"><textPath href="#${u}-circle">DREAM OASIS · NIGHT GARDEN · DREAM OASIS · NIGHT GARDEN ·</textPath></text>
 <circle cx="150" cy="226" r="62" fill="#131B17" stroke="${C.fern2}"/>
 ${bloom(u, 150, 226, 19, 6, { op: 0.95 })}<circle cx="150" cy="226" r="6.5" fill="${C.glowPale}"/>
-<text x="150" y="404" text-anchor="middle" fill="${C.lichen}" opacity="0.85" font-family="InstrumentSerif_400Regular_Italic" font-size="16">a dream is growing</text></svg>`;
+<text x="150" y="404" text-anchor="middle" fill="${C.lichen}" opacity="0.85" font-family="${cjk ? 'PingFang SC' : 'InstrumentSerif_400Regular_Italic'}" font-size="${cjk ? 14 : 16}">${tagline.replace(/[<>&"]/g, '')}</text></svg>`;
 }
 
 /** Corner ornament (top-left orientation, drawn in currentColor). Empty for common cards. */

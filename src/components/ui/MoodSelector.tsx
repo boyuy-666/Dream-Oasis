@@ -4,8 +4,10 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { MAX_MOODS, MORE_MOODS, MoodOption, PRIMARY_MOODS } from '@/data/moods';
 import { Mood } from '@/data/types';
+import { moodLabelFor } from '@/i18n/domain';
+import { useI18n } from '@/i18n/useI18n';
 import { colors, fonts, radius } from '@/theme';
-import { moodLabel, toggleMood } from '@/utils/moodSelection';
+import { toggleMood } from '@/utils/moodSelection';
 import { AppText } from './AppText';
 import { Chip } from './Chip';
 import { Icon } from './Icon';
@@ -25,7 +27,9 @@ interface Props {
  * Five familiar feelings are always shown; thirteen more expand inline under "+ More".
  * A summary line always shows the full selection, including feelings hidden by a collapsed More.
  */
-export function MoodSelector({ value, onChange, label = 'How did it feel?', error }: Props) {
+export function MoodSelector({ value, onChange, label, error }: Props) {
+  const { t, locale } = useI18n();
+  const moodLabel = (m: string) => moodLabelFor(m, locale);
   const [expanded, setExpanded] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -40,7 +44,7 @@ export function MoodSelector({ value, onChange, label = 'How did it feel?', erro
 
   const press = (mood: Mood) => {
     const { moods, outcome } = toggleMood(value, mood);
-    if (outcome === 'limit') return flash(`Up to ${MAX_MOODS} feelings. Remove one to choose another.`);
+    if (outcome === 'limit') return flash(t.moods.limit(MAX_MOODS));
     setNotice(null);
     onChange(moods);
   };
@@ -49,29 +53,30 @@ export function MoodSelector({ value, onChange, label = 'How did it feel?', erro
   const chip = (m: MoodOption) => {
     const index = value.indexOf(m.key);
     const selected = index >= 0;
-    const role = index === 0 ? ', primary feeling' : selected ? `, feeling ${index + 1}` : '';
-    return <Chip key={m.key} label={m.label} selected={selected} onPress={() => press(m.key)} accessibilityLabel={`${m.label}${role}`} />;
+    const role = index === 0 ? t.moods.primaryRole : selected ? t.moods.nthRole(index + 1) : '';
+    const name = moodLabel(m.key);
+    return <Chip key={m.key} label={name} selected={selected} onPress={() => press(m.key)} accessibilityLabel={`${name}${role}`} />;
   };
 
   return (
     <View style={styles.field}>
       <View style={styles.labelRow}>
-        <AppText variant="label" color={colors.textSecondary}>{label}</AppText>
-        <AppText variant="caption" color={colors.textMuted}>Select up to {MAX_MOODS}</AppText>
+        <AppText variant="label" color={colors.textSecondary}>{label ?? t.moods.label}</AppText>
+        <AppText variant="caption" color={colors.textMuted}>{t.moods.selectUpTo(MAX_MOODS)}</AppText>
       </View>
 
       {value.length ? (
         <View style={styles.summary} accessible accessibilityLiveRegion="polite"
-          accessibilityLabel={`Selected feelings: ${value.map((m, i) => `${moodLabel(m)}${i === 0 ? ' (primary)' : ''}`).join(', ')}`}>
-          <AppText variant="caption" color={colors.textMuted}>Primary</AppText>
+          accessibilityLabel={t.moods.selectedA11y(value.map((m, i) => `${moodLabel(m)}${i === 0 ? t.moods.primarySuffix : ''}`).join(', '))}>
+          <AppText variant="caption" color={colors.textMuted}>{t.moods.primary}</AppText>
           <AppText variant="caption" color={colors.text} style={styles.primary}>{moodLabel(value[0])}</AppText>
           {value.slice(1).map((m) => (
             <AppText key={m} variant="caption" color={colors.textSecondary}>· {moodLabel(m)}</AppText>
           ))}
         </View>
       ) : (
-        <View style={styles.summary} accessible accessibilityLiveRegion="polite" accessibilityLabel="Selected feelings: none yet">
-          <AppText variant="caption" color={colors.textMuted}>No feelings selected yet</AppText>
+        <View style={styles.summary} accessible accessibilityLiveRegion="polite" accessibilityLabel={t.moods.noneA11y}>
+          <AppText variant="caption" color={colors.textMuted}>{t.moods.noneYet}</AppText>
         </View>
       )}
 
@@ -83,11 +88,11 @@ export function MoodSelector({ value, onChange, label = 'How did it feel?', erro
           style={({ pressed }) => [styles.more, pressed && { opacity: 0.8 }]}
           accessibilityRole="button"
           accessibilityState={{ expanded }}
-          accessibilityLabel={expanded ? 'Show fewer feelings' : `More feelings${hiddenSelected ? `, ${hiddenSelected} selected` : ''}`}
+          accessibilityLabel={expanded ? t.moods.showFewerA11y : t.moods.moreA11y(hiddenSelected)}
         >
           <Icon name={expanded ? 'close' : 'plus'} size={14} color={colors.textSecondary} />
           <AppText variant="small" color={colors.textSecondary}>
-            {expanded ? 'Fewer' : hiddenSelected ? `More · ${hiddenSelected} selected` : 'More'}
+            {expanded ? t.moods.fewer : hiddenSelected ? t.moods.moreSelected(hiddenSelected) : t.moods.more}
           </AppText>
         </Pressable>
       </View>

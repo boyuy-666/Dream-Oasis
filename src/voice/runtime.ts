@@ -1,11 +1,7 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-
 import { createExpoAudioCaptureDriver } from './audio/expoAudioCapture';
 import { createExpoRecordingFileSystem } from './audio/expoRecordingFileSystem';
 import { RecordingStore } from './audio/recordingFiles';
 import { RecordingSession, whenMicrophoneFree } from './audio/recordingSession';
-import { speechLanguageForLocale } from '../i18n/locale';
-import { getAppLocale } from '../i18n/localeStore';
 import { serialEngine } from './engine/serialEngine';
 import { WhisperEngine } from './engine/whisperEngine';
 import type { SpeechEngine } from './engine/types';
@@ -48,7 +44,10 @@ export function getModelSetup(): ModelSetup {
   return modelSetup;
 }
 
-/** A new production voice flow (Record's microphone button): Small Q5_1, 2 threads, 60 s recordings. */
+/**
+ * A new production voice flow (Record's Speak button): Small Q5_1, 2 threads, 60 s recordings,
+ * automatic language detection (the UI language is never passed to Whisper).
+ */
 export function createVoiceFlow(): VoiceFlow {
   return new VoiceFlow({
     setup: getModelSetup(),
@@ -56,10 +55,7 @@ export function createVoiceFlow(): VoiceFlow {
     engine: getSpeechEngine(),
     store: getRecordingStore(),
     createSession: () => new RecordingSession(createExpoAudioCaptureDriver()),
-    storage: AsyncStorage,
     whenMicrophoneFree,
     modelId: PRODUCTION_MODEL_ID,
-    // Speech recognition follows the app language unless a speech language was stored.
-    defaultLanguage: () => speechLanguageForLocale(getAppLocale()),
   });
 }

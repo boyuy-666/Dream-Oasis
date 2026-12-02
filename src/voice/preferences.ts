@@ -1,6 +1,10 @@
 import type { SpeechLanguage } from './engine/types';
 
-/** Remembered dictation language (English or Mandarin). Separate key; dream storage is untouched. */
+/**
+ * Legacy (Milestones 3–3.1): a remembered dictation language. Since Milestone 3.2 production
+ * transcription uses Whisper's automatic language detection and does not read this key; the
+ * helpers remain for the shared `KeyValueStorage` type and so an old stored value is harmless.
+ */
 export const VOICE_LANGUAGE_KEY = 'dream-oasis:voice-language:v1';
 export const DEFAULT_VOICE_LANGUAGE: SpeechLanguage = 'en';
 

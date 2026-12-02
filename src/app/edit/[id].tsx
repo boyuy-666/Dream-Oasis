@@ -7,11 +7,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText, Button, Chip, DreamDatePicker, Icon, MoodSelector, TextField, UnsavedChangesDialog } from '@/components/ui';
 import { MIN_DREAM_LENGTH, SUGGESTED_TAGS } from '@/data/dreamForm';
 import { Dream, DreamEdit, Mood } from '@/data/types';
+import { generatedTitleLabel, rarityLabel, symbolLabel } from '@/i18n/domain';
+import { useI18n } from '@/i18n/useI18n';
+import { type MessageRef, useMessageState } from '@/i18n/useMessageState';
 import { useDreams } from '@/store/DreamsContext';
 import { colors, fonts, gradients, radius, spacing } from '@/theme';
 import { DateKey, effectiveDreamDate, formatKeyLong } from '@/utils/dreamDates';
-import { capitalize, padNo, toDreamViews } from '@/utils/dreamView';
-import { effectiveMoods, moodSelectionError, sameMoods } from '@/utils/moodSelection';
+import { padNo, toDreamViews } from '@/utils/dreamView';
+import { effectiveMoods, EMPTY_MOODS_ERROR, moodSelectionError, sameMoods } from '@/utils/moodSelection';
 
 interface FormState {
   text: string;
@@ -88,14 +91,15 @@ export default function EditDreamScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { getDream } = useDreams();
+  const { t } = useI18n();
   const dream = id ? getDream(id) : undefined;
 
   if (!dream) {
     return (
       <View style={[styles.root, styles.center]}>
-        <AppText variant="title" center>Dream not found</AppText>
-        <AppText variant="small" color={colors.textSecondary} center>This dream may have been removed.</AppText>
-        <Button label="Go back" variant="secondary" onPress={() => (router.canGoBack() ? router.back() : router.replace('/collection'))} />
+        <AppText variant="title" center>{t.edit.notFound}</AppText>
+        <AppText variant="small" color={colors.textSecondary} center>{t.edit.removed}</AppText>
+        <Button label={t.common.goBack} variant="secondary" onPress={() => (router.canGoBack() ? router.back() : router.replace('/collection'))} />
       </View>
     );
   }
@@ -105,6 +109,7 @@ export default function EditDreamScreen() {
 function EditForm({ dream }: { dream: Dream }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { t, locale } = useI18n();
   const { dreams, updateDream } = useDreams();
   const no = useMemo(() => toDreamViews(dreams).find((v) => v.id === dream.id)?.no ?? 0, [dreams, dream.id]);
 
@@ -113,10 +118,10 @@ function EditForm({ dream }: { dream: Dream }) {
   const [customTags, setCustomTags] = useState(() => initial.tags.filter((t) => !SUGGESTED_TAGS.includes(t)));
   const [personDraft, setPersonDraft] = useState('');
   const [tagDraft, setTagDraft] = useState('');
-  const [textError, setTextError] = useState<string | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const [textError, setTextError] = useMessageState();
+  const [saveError, setSaveError] = useMessageState();
   // Feelings may be cleared while editing, but a save needs 1–3; this message sits under the selector.
-  const [moodError, setMoodError] = useState<string | null>(null);
+  const [moodError, setMoodError] = useMessageState();
   const scrollRef = useRef<ScrollViewInstance>(null);
   const moodY = useRef(0);
   const [phase, setPhase] = useState<'idle' | 'saving' | 'saved'>('idle');
@@ -145,11 +150,12 @@ function EditForm({ dream }: { dream: Dream }) {
     }
     // Both checks run so every problem is shown; the stored dream is untouched unless both pass.
     const textOk = final.text.trim().length >= MIN_DREAM_LENGTH;
-    if (!textOk) setTextError('Write a few words so your card has something to grow from.');
+    if (!textOk) setTextError((m) => m.record.textError);
     const moodProblem = moodSelectionError(final.moods);
     if (moodProblem) {
-      setMoodError(moodProblem);
-      AccessibilityInfo.announceForAccessibility(moodProblem);
+      const ref: MessageRef = moodProblem === EMPTY_MOODS_ERROR ? (m) => m.moods.chooseOne : (m) => m.moods.invalid;
+      setMoodError(ref);
+      AccessibilityInfo.announceForAccessibility(ref(t));
       if (textOk) scrollRef.current?.scrollTo({ y: Math.max(0, moodY.current - spacing.lg), animated: true });
     }
     if (!textOk || moodProblem) return false;
@@ -161,7 +167,7 @@ function EditForm({ dream }: { dream: Dream }) {
       setPhase('saved');
       return true;
     } catch {
-      setSaveError('Your changes could not be saved. Your edits are still here, so please try again.');
+      setSaveError((m) => m.edit.saveFailed);
       setPhase('idle');
       return false;
     } finally {
@@ -234,61 +240,59 @@ function EditForm({ dream }: { dream: Dream }) {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.top}>
-            <Pressable onPress={() => router.back()} style={styles.cancel} accessibilityRole="button" accessibilityLabel="Cancel editing" hitSlop={8}>
+            <Pressable onPress={() => router.back()} style={styles.cancel} accessibilityRole="button" accessibilityLabel={t.edit.cancelA11y} hitSlop={8}>
               <Icon name="back" size={20} color={colors.textSecondary} />
-              <AppText color={colors.textSecondary} style={{ fontFamily: fonts.bodyMedium }}>Cancel</AppText>
+              <AppText color={colors.textSecondary} style={{ fontFamily: fonts.bodyMedium }}>{t.common.cancel}</AppText>
             </Pressable>
             <View style={styles.idChip}>
-              <AppText variant="caption" color={colors.textSecondary}>Nº {padNo(no)} · {capitalize(dream.card.rarity)}</AppText>
+              <AppText variant="caption" color={colors.textSecondary}>{t.card.no(padNo(no))} · {rarityLabel(dream.card.rarity, locale)}</AppText>
             </View>
           </View>
 
           <View style={{ gap: 6 }}>
-            <AppText variant="label" color={colors.textSecondary}>Editing dream</AppText>
-            <AppText variant="title">Edit dream</AppText>
+            <AppText variant="label" color={colors.textSecondary}>{t.edit.eyebrow}</AppText>
+            <AppText variant="title">{t.edit.heading}</AppText>
           </View>
 
           <View style={styles.note}>
             <Icon name="sparkle" size={16} color={colors.glow} />
-            <AppText variant="caption" color={colors.textSecondary} style={{ flex: 1 }}>
-              Your card keeps its rarity and artwork. Only the details you write change.
-            </AppText>
+            <AppText variant="caption" color={colors.textSecondary} style={{ flex: 1 }}>{t.edit.note}</AppText>
           </View>
 
           <View style={styles.field}>
-            <AppText variant="label" color={colors.textSecondary}>Dreamed on</AppText>
+            <AppText variant="label" color={colors.textSecondary}>{t.edit.dreamedOn}</AppText>
             <Pressable
               onPress={() => setPickerOpen(true)}
               style={({ pressed }) => [styles.dateBox, pressed && { opacity: 0.85 }]}
               accessibilityRole="button"
-              accessibilityLabel={`Dreamed on ${formatKeyLong(form.dreamDate)}`}
-              accessibilityHint="Change the day you had this dream"
+              accessibilityLabel={t.edit.dateA11y(formatKeyLong(form.dreamDate, locale))}
+              accessibilityHint={t.edit.dateHint}
             >
               <Icon name="calendar" size={18} color={colors.textMuted} />
-              <AppText style={{ flex: 1 }}>{formatKeyLong(form.dreamDate)}</AppText>
+              <AppText style={{ flex: 1 }}>{formatKeyLong(form.dreamDate, locale)}</AppText>
               <Icon name="chevron" size={16} color={colors.textMuted} />
             </Pressable>
           </View>
 
-          <TextField label="Title" value={form.title} onChangeText={(v) => set('title', v)} placeholder={dream.card.title} returnKeyType="next" />
+          <TextField label={t.record.title} value={form.title} onChangeText={(v) => set('title', v)} placeholder={generatedTitleLabel(dream.card.title, locale)} returnKeyType="next" />
           <TextField
-            label="What happened"
-            hint="Required"
+            label={t.record.whatHappened}
+            hint={t.common.required}
             multiline
             value={form.text}
             onChangeText={(v) => { set('text', v); if (textError && v.trim().length >= MIN_DREAM_LENGTH) setTextError(null); }}
-            placeholder="Describe the dream in as much detail as you can recall."
+            placeholder={t.record.detailPlaceholder}
             error={textError}
           />
 
           <View style={styles.field}>
             <View style={styles.labelRow}>
-              <AppText variant="label" color={colors.textSecondary}>People</AppText>
-              <AppText variant="caption" color={colors.textMuted}>Press return to add</AppText>
+              <AppText variant="label" color={colors.textSecondary}>{t.record.people}</AppText>
+              <AppText variant="caption" color={colors.textMuted}>{t.record.pressReturn}</AppText>
             </View>
             <View style={styles.tokenField}>
               {form.people.map((p) => (
-                <Pressable key={p} style={styles.token} onPress={() => set('people', form.people.filter((x) => x !== p))} accessibilityRole="button" accessibilityLabel={`Remove ${p}`}>
+                <Pressable key={p} style={styles.token} onPress={() => set('people', form.people.filter((x) => x !== p))} accessibilityRole="button" accessibilityLabel={t.record.removeA11y(p)}>
                   <AppText variant="caption" color={colors.text}>{p}</AppText>
                   <Icon name="close" size={12} color={colors.textSecondary} />
                 </Pressable>
@@ -298,19 +302,19 @@ function EditForm({ dream }: { dream: Dream }) {
                 onChangeText={onPersonChange}
                 onSubmitEditing={() => addPerson()}
                 submitBehavior="submit"
-                placeholder="Who was there?"
+                placeholder={t.record.whoWasThere}
                 placeholderTextColor={colors.placeholder}
                 selectionColor={colors.glow}
                 keyboardAppearance="dark"
                 returnKeyType="done"
                 style={styles.tokenInput}
-                accessibilityLabel="Add a person"
+                accessibilityLabel={t.record.addPersonA11y}
               />
-              <Pressable onPress={() => addPerson()} style={styles.addBtn} accessibilityRole="button" accessibilityLabel="Add person"><Icon name="plus" size={16} color={colors.text} /></Pressable>
+              <Pressable onPress={() => addPerson()} style={styles.addBtn} accessibilityRole="button" accessibilityLabel={t.record.addPerson}><Icon name="plus" size={16} color={colors.text} /></Pressable>
             </View>
           </View>
 
-          <TextField label="Place" icon="pin" value={form.place} onChangeText={(v) => set('place', v)} placeholder="Where did it happen?" returnKeyType="done" />
+          <TextField label={t.record.place} icon="pin" value={form.place} onChangeText={(v) => set('place', v)} placeholder={t.record.placePlaceholder} returnKeyType="done" />
 
           <View onLayout={(e) => { moodY.current = e.nativeEvent.layout.y; }}>
             <MoodSelector
@@ -321,21 +325,21 @@ function EditForm({ dream }: { dream: Dream }) {
           </View>
 
           <View style={styles.field}>
-            <AppText variant="label" color={colors.textSecondary}>Symbols & tags</AppText>
+            <AppText variant="label" color={colors.textSecondary}>{t.record.symbolsTags}</AppText>
             <View style={styles.chips}>
-              {[...SUGGESTED_TAGS, ...customTags].map((t) => <Chip key={t} size="tag" label={t} selected={form.tags.includes(t)} onPress={() => toggleTag(t)} />)}
+              {[...SUGGESTED_TAGS, ...customTags].map((tag) => <Chip key={tag} size="tag" label={symbolLabel(tag, locale)} selected={form.tags.includes(tag)} onPress={() => toggleTag(tag)} />)}
             </View>
-            <TextField label="Add your own" icon="tag" value={tagDraft} onChangeText={setTagDraft} onSubmitEditing={() => addTag()} submitBehavior="submit" placeholder="Type a symbol and press return" returnKeyType="done" />
+            <TextField label={t.record.addYourOwn} icon="tag" value={tagDraft} onChangeText={setTagDraft} onSubmitEditing={() => addTag()} submitBehavior="submit" placeholder={t.record.tagPlaceholder} returnKeyType="done" />
           </View>
 
           <View style={styles.field}>
             <View style={styles.labelRow}>
-              <AppText variant="label" color={colors.textSecondary}>Vividness</AppText>
-              <AppText variant="caption" color={colors.textMuted}>1 faint · 5 like real life</AppText>
+              <AppText variant="label" color={colors.textSecondary}>{t.record.vividness}</AppText>
+              <AppText variant="caption" color={colors.textMuted}>{t.record.vividnessHint}</AppText>
             </View>
             <View style={styles.scale} accessibilityRole="radiogroup">
               {[1, 2, 3, 4, 5].map((n) => (
-                <Pressable key={n} onPress={() => set('vividness', n)} style={[styles.scaleBtn, form.vividness === n && styles.scaleOn]} accessibilityRole="radio" accessibilityState={{ selected: form.vividness === n }} accessibilityLabel={`Vividness ${n}`}>
+                <Pressable key={n} onPress={() => set('vividness', n)} style={[styles.scaleBtn, form.vividness === n && styles.scaleOn]} accessibilityRole="radio" accessibilityState={{ selected: form.vividness === n }} accessibilityLabel={t.record.vividnessA11y(n)}>
                   <AppText variant="small" color={form.vividness === n ? colors.mossNight : colors.textSecondary} style={{ fontFamily: fonts.bodySemibold }}>{n}</AppText>
                 </Pressable>
               ))}
@@ -344,10 +348,10 @@ function EditForm({ dream }: { dream: Dream }) {
 
           <View style={styles.switchRow}>
             <View style={{ flex: 1 }}>
-              <AppText style={{ fontFamily: fonts.bodySemibold }}>Lucid dream</AppText>
-              <AppText variant="caption" color={colors.textMuted}>You knew you were dreaming</AppText>
+              <AppText style={{ fontFamily: fonts.bodySemibold }}>{t.record.lucid}</AppText>
+              <AppText variant="caption" color={colors.textMuted}>{t.record.lucidHint}</AppText>
             </View>
-            <Switch value={form.lucid ?? false} onValueChange={(v) => set('lucid', v)} trackColor={{ false: colors.border, true: colors.glow }} ios_backgroundColor={colors.border} accessibilityLabel="Lucid dream" />
+            <Switch value={form.lucid ?? false} onValueChange={(v) => set('lucid', v)} trackColor={{ false: colors.border, true: colors.glow }} ios_backgroundColor={colors.border} accessibilityLabel={t.record.lucid} />
           </View>
         </ScrollView>
 
@@ -360,16 +364,16 @@ function EditForm({ dream }: { dream: Dream }) {
             </View>
           ) : null}
           <Button
-            label={phase === 'saved' ? 'Changes saved' : 'Save Changes'}
+            label={phase === 'saved' ? t.edit.saved : t.edit.save}
             icon={phase === 'saved' ? 'check' : undefined}
             onPress={() => { onSavePress().catch(() => {}); }}
             disabled={!dirty && phase === 'idle'}
             loading={phase === 'saving'}
-            loadingLabel="Saving changes…"
-            accessibilityHint="Saves your edits to this dream"
+            loadingLabel={t.edit.saving}
+            accessibilityHint={t.edit.saveHint}
           />
           <AppText variant="caption" color={colors.textMuted} center>
-            {dirty ? 'Rarity and artwork stay the same.' : 'No changes yet.'}
+            {dirty ? t.edit.unchangedArt : t.edit.noChanges}
           </AppText>
         </View>
       </KeyboardAvoidingView>

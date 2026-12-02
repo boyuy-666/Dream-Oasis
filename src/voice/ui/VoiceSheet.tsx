@@ -120,8 +120,8 @@ function Body({ view, ctx, close }: { view: VoiceView; ctx: Ctx; close: () => vo
       return (
         <View style={styles.block}>
           <Heading
-            title={view.reason === 'cleanup' ? t.busyCleanupTitle : t.busyMicTitle}
-            body={view.reason === 'cleanup' ? t.busyCleanupBody : t.busyMicBody}
+            title={view.reason === 'cleanup' ? t.busyCleanupTitle : view.reason === 'transcription' ? t.busyTranscriptionTitle : t.busyMicTitle}
+            body={view.reason === 'cleanup' ? t.busyCleanupBody : view.reason === 'transcription' ? t.busyTranscriptionBody : t.busyMicBody}
           />
           <View style={styles.actions}>
             <Button label={t.tryAgain} onPress={act((f) => f.retryBusy())} />
@@ -307,6 +307,7 @@ function Recording({ view, ctx, close }: { view: Extract<VoiceView, { step: 'rec
         <AppText variant="caption" color={warn ? colors.danger : colors.textMuted} center>
           {warn ? t.stopsIn(Math.ceil(remaining / 1000)) : t.upTo(MAX_RECORDING_MS / 1000)}
         </AppText>
+        <AppText variant="caption" color={colors.textMuted} center>{t.autoLanguage}</AppText>
       </View>
       <View style={styles.actions}>
         <Button label={t.finishRecording} icon="check" onPress={act((f) => f.finishRecording())} disabled={!live} />

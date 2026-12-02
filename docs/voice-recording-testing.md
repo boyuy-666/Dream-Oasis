@@ -1,7 +1,73 @@
 # Voice recording MVP — iPhone test guide (Milestone 3)
 
-Status: Milestone 3 first device QA 64/70 passed (5 failed, 1 not tested). Milestone 3.1 fixes are
-implemented and validated in code; **the focused retest below has not been run yet**.
+Status: Milestone 3 first device QA 64/70 passed (5 failed, 1 not tested). Milestone 3.1 retest
+passed (reported by the product owner). Milestone 3.2 (whole-app language, CJK typography,
+automatic speech detection) is implemented and validated in code; **the Milestone 3.2 checklist
+below has not been run on a device yet**.
+
+## Milestone 3.2 checklist (language, typography, automatic detection)
+
+Setup: pull `feature/voice-to-text`, `npx expo start --dev-client`, reload. No Mac rebuild is
+needed (no native change). Have at least one older dream with a generated title, one with a custom
+title, one written in Chinese, and one long-titled dream.
+
+Language
+L1. Delete the app's data (or a fresh install) on an iPhone set to Chinese → the app opens in
+    English (device language is not followed).
+L2. Profile: the header is fully visible below the status bar / Dynamic Island (no overlap);
+    Settings › Language shows "English ›"; the sheet lists English and 简体中文 with a check on the
+    current one; VoiceOver reads them as selectable options.
+L3. Choose 简体中文 → every visible text changes at once (tab bar, Garden, Record, Collection,
+    Calendar, card detail, reveal, Edit, dialogs, Profile), without leaving Profile or losing
+    anything. Kill and reopen → still Chinese. Switch back → English, also persisted.
+L4. With a half-written Record draft and an open Edit form (unsaved changes), switch language →
+    the text you typed, the moods and the draft are untouched; the unsaved-changes guard still works.
+    Trigger a validation message on Record (save with no feeling), switch language in Profile,
+    return → the message is shown in the new language. "Use a sample dream" inserts the sample in
+    the current language.
+L5. Switch languages quickly 5–6 times, then kill and reopen → the last choice is the one shown.
+L6. VoiceOver in Chinese: tab buttons, mood chips, calendar days, card actions and dialogs read in
+    Chinese.
+Content and cards
+L7. In Chinese: a generated title ("The Water Reverie") reads 水之遐想; a custom title, the dream
+    text, people, place and custom tags are shown exactly as written; built-in tags, element,
+    emotions and rarity are Chinese; the Reflection of a new card is Chinese; an edited Reflection
+    (if any) stays as written. Rarity, card number and artwork are identical in both languages.
+L8. Dates: detail shows "梦见于 2026年12月1日" and "记录于 2026年12月2日 · 15:41"; English shows
+    "Dreamed on December 1, 2026" and "Recorded December 2, 2026 · 3:41 PM". The dream date never
+    moves by a day (check a dream recorded shortly after midnight).
+L9. Calendar in Chinese: month "2026年12月", weekday header 一 … 日 (Monday first), day selection
+    and "today" behave as before.
+Typography and layout (visual — owner judgement)
+L10. Chinese text uses the system Chinese font, never italic, no letter spacing, comfortable
+     line height; Chinese dream text in the English UI looks the same (detection is by text). An
+     English dream with one Chinese word keeps its English (Instrument) typography; Japanese text
+     (with kana) uses the Japanese system font.
+L11. Detail title of a Chinese dream ≈ 28 pt; card titles ≈ 22–24 pt; mixed Chinese/English
+     titles look balanced.
+L12. A long title (English, Chinese and mixed) wraps to at most 2 lines on the card (ellipsis),
+     the Reflection preview drops to one line, and Element / Emotion and the date stay inside the
+     frame on the detail, reveal and Collection cards; the detail screen shows the full title.
+L13. Card back tagline: "a dream is growing" / 一个梦正在生长 (system Chinese font); the brand ring is unchanged.
+Voice (automatic language detection)
+L14. With the UI in English, speak Mandarin → the review shows Simplified Chinese characters
+     (never Traditional); do the same with the UI in Chinese. With the UI in Chinese, speak
+     English → English, not a translation. Mixed Mandarin with English words → English words kept.
+     No language selector on the recording screen; the caption says the language is detected
+     automatically.
+L14a. In the review, type or paste Traditional characters (e.g. 圖書館) → they stay exactly as
+     typed after Add to dream. Existing dreams and drafts containing Traditional characters are
+     unchanged.
+L14b. (If you can) speak Japanese → kana and kanji are kept as Japanese (no 图书馆-style
+     simplification).
+L15. Tap Speak and swipe home while "Getting ready…" (especially right after closing a previous
+     voice screen) → on return "Recording didn't start"; the microphone indicator never appeared
+     while in the background and recording starts only when you tap.
+L16. Finish a recording, Cancel the transcription and tap Try again at once → transcription runs
+     once; if the previous one is still finishing, "Still finishing the last transcription" with
+     Try again / Close, and Try again works shortly after (no crash, no duplicate text).
+L17. Regression: R1–R14 below and Quick/Detailed Record without voice, draft recovery, Edit,
+     Delete, Calendar, reveal and Collection behave as before in both languages.
 
 ## Milestone 3.1 focused retest
 

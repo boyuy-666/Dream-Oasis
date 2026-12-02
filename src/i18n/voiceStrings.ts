@@ -15,14 +15,14 @@ export interface VoiceStrings {
   speakA11y: string;
   speakHint: string;
   addedAnnouncement: string;
-  settingsLanguage: string;
-  settingsLanguageHint: string;
 
   starting: string;
   busyCleanupTitle: string;
   busyCleanupBody: string;
   busyMicTitle: string;
   busyMicBody: string;
+  busyTranscriptionTitle: string;
+  busyTranscriptionBody: string;
   tryAgain: string;
   close: string;
   backToWriting: string;
@@ -59,6 +59,7 @@ export interface VoiceStrings {
   listening: string;
   finishing: string;
   upTo: (seconds: number) => string;
+  autoLanguage: string;
   stopsIn: (seconds: number) => string;
   timerA11y: (seconds: number) => string;
   levelA11y: string;
@@ -160,14 +161,14 @@ export const VOICE_STRINGS: Record<AppLocale, VoiceStrings> = {
     speakA11y: 'Speak your dream',
     speakHint: 'Records your voice and turns it into text on this iPhone. You review the text before it is added.',
     addedAnnouncement: 'Added to your dream',
-    settingsLanguage: 'Language',
-    settingsLanguageHint: 'Used for voice recording. Other screens will follow.',
 
     starting: 'Getting ready…',
     busyCleanupTitle: 'Still finishing the last recording',
     busyCleanupBody: 'Voice recording will be ready in a moment.',
     busyMicTitle: 'The microphone is still in use',
     busyMicBody: 'Wait a moment, then try again.',
+    busyTranscriptionTitle: 'Still finishing the last transcription',
+    busyTranscriptionBody: 'Your recording is kept. Try again in a moment.',
     tryAgain: 'Try again',
     close: 'Close',
     backToWriting: 'Back to writing',
@@ -204,6 +205,7 @@ export const VOICE_STRINGS: Record<AppLocale, VoiceStrings> = {
     listening: 'Listening',
     finishing: 'Finishing…',
     upTo: (s) => `Up to ${s} seconds`,
+    autoLanguage: 'Speak naturally. The language is detected automatically.',
     stopsIn: (s) => `Stops in ${s} s`,
     timerA11y: (s) => `${s} seconds recorded`,
     levelA11y: 'Microphone level',
@@ -255,14 +257,14 @@ export const VOICE_STRINGS: Record<AppLocale, VoiceStrings> = {
     speakA11y: '说出你的梦',
     speakHint: '录下你的声音并在这台 iPhone 上转成文字。添加前你可以先检查。',
     addedAnnouncement: '已添加到梦境',
-    settingsLanguage: '语言',
-    settingsLanguageHint: '用于语音记录，其他页面将陆续支持。',
 
     starting: '正在准备…',
     busyCleanupTitle: '上一段录音仍在收尾',
     busyCleanupBody: '稍等片刻即可再次录音。',
     busyMicTitle: '麦克风仍被占用',
     busyMicBody: '请稍候再试。',
+    busyTranscriptionTitle: '上一次转写仍在收尾',
+    busyTranscriptionBody: '你的录音已保留，请稍后再试。',
     tryAgain: '重试',
     close: '关闭',
     backToWriting: '返回书写',
@@ -299,6 +301,7 @@ export const VOICE_STRINGS: Record<AppLocale, VoiceStrings> = {
     listening: '正在聆听',
     finishing: '正在结束…',
     upTo: (s) => `最长 ${s} 秒`,
+    autoLanguage: '自然地说就好，会自动识别所说的语言。',
     stopsIn: (s) => `${s} 秒后停止`,
     timerA11y: (s) => `已录制 ${s} 秒`,
     levelA11y: '麦克风音量',

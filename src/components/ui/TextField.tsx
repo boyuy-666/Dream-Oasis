@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { StyleSheet, TextInput, TextInputProps, View } from 'react-native';
 
 import { colors, fonts, radius } from '@/theme';
+import { cjkDominantScript, cjkTextStyle } from '@/theme/cjk';
 import { AppText } from './AppText';
 import { Icon, IconName } from './Icon';
 
@@ -36,7 +37,7 @@ export function TextField({ label, hint, error, hero, icon, footer, multiline, o
           keyboardAppearance="dark"
           onFocus={(e) => { setFocused(true); onFocus?.(e); }}
           onBlur={(e) => { setFocused(false); onBlur?.(e); }}
-          style={[styles.input, multiline && styles.inputMulti, hero && styles.inputHero]}
+          style={inputStyle(input.value ?? input.placeholder, multiline, hero)}
         />
       </View>
       {error ? (
@@ -48,6 +49,13 @@ export function TextField({ label, hint, error, hero, icon, footer, multiline, o
       {footer}
     </View>
   );
+}
+
+/** Input text style; mainly-CJK text uses the CJK typography so it is not set in the Latin serif. */
+function inputStyle(text: string | undefined, multiline?: boolean, hero?: boolean) {
+  const base = [styles.input, multiline && styles.inputMulti, hero && styles.inputHero];
+  const script = cjkDominantScript(text);
+  return script ? cjkTextStyle(StyleSheet.flatten(base) ?? {}, multiline ? 'paragraph' : 'ui', script) : base;
 }
 
 const styles = StyleSheet.create({

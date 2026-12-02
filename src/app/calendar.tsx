@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { renderEmptyArt } from '@/art/botanical';
 import { AppText, Art, Button, CalendarGrid, DreamRow, Icon, MonthHeader } from '@/components/ui';
+import { useI18n } from '@/i18n/useI18n';
 import { useDreams } from '@/store/DreamsContext';
 import { colors, fonts, radius, spacing } from '@/theme';
 import {
@@ -18,7 +19,8 @@ export default function CalendarScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { dreams } = useDreams();
-  const views = useMemo(() => toDreamViews(dreams), [dreams]);
+  const { t, locale } = useI18n();
+  const views = useMemo(() => toDreamViews(dreams, locale), [dreams, locale]);
   // Effective dream date per record; each day's list is newest-recorded first.
   const byDay = useMemo(() => groupByDreamDate(views), [views]);
   const counts = useMemo(() => new Map([...byDay].map(([k, list]) => [k, list.length])), [byDay]);
@@ -41,22 +43,22 @@ export default function CalendarScreen() {
       <StatusBar style="light" />
       <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + spacing.sm, paddingBottom: insets.bottom + spacing.xl }]} showsVerticalScrollIndicator={false}>
         <View style={styles.top}>
-          <Pressable onPress={back} style={styles.backBtn} accessibilityRole="button" accessibilityLabel="Back to Collection" hitSlop={8}>
+          <Pressable onPress={back} style={styles.backBtn} accessibilityRole="button" accessibilityLabel={t.calendar.backA11y} hitSlop={8}>
             <Icon name="back" size={20} color={colors.textSecondary} />
-            <AppText color={colors.textSecondary} style={{ fontFamily: fonts.bodyMedium }}>Collection</AppText>
+            <AppText color={colors.textSecondary} style={{ fontFamily: fonts.bodyMedium }}>{t.calendar.back}</AppText>
           </Pressable>
           {selected !== today || compareMonths(month, monthOf(today)) !== 0 ? (
-            <Pressable onPress={goToday} style={styles.todayBtn} accessibilityRole="button" accessibilityLabel="Jump to today" hitSlop={6}>
-              <AppText variant="caption" color={colors.text} style={{ fontFamily: fonts.bodySemibold }}>Today</AppText>
+            <Pressable onPress={goToday} style={styles.todayBtn} accessibilityRole="button" accessibilityLabel={t.calendar.todayA11y} hitSlop={6}>
+              <AppText variant="caption" color={colors.text} style={{ fontFamily: fonts.bodySemibold }}>{t.calendar.today}</AppText>
             </Pressable>
           ) : null}
         </View>
 
         <View style={{ gap: 6 }}>
-          <AppText variant="label" color={colors.textSecondary}>Your nights</AppText>
-          <AppText variant="title" accessibilityRole="header">Dream Calendar</AppText>
+          <AppText variant="label" color={colors.textSecondary}>{t.calendar.eyebrow}</AppText>
+          <AppText variant="title" accessibilityRole="header">{t.calendar.title}</AppText>
           <AppText variant="small" color={colors.textSecondary}>
-            {dreams.length === 0 ? 'No dreams recorded yet.' : `${monthTotal} ${monthTotal === 1 ? 'dream' : 'dreams'} this month`}
+            {dreams.length === 0 ? t.calendar.noneYet : t.calendar.monthCount(monthTotal)}
           </AppText>
         </View>
 
@@ -67,10 +69,8 @@ export default function CalendarScreen() {
 
         <View style={styles.daySection}>
           <View style={styles.dayHead}>
-            <AppText variant="heading" accessibilityRole="header">{formatKeyWeekday(selected)}</AppText>
-            <AppText variant="caption" color={colors.textSecondary}>
-              {dayDreams.length === 0 ? 'No dreams' : dayDreams.length === 1 ? '1 dream' : `${dayDreams.length} dreams`}
-            </AppText>
+            <AppText variant="heading" accessibilityRole="header">{formatKeyWeekday(selected, locale)}</AppText>
+            <AppText variant="caption" color={colors.textSecondary}>{t.calendar.dayCount(dayDreams.length)}</AppText>
           </View>
 
           {dayDreams.length ? (
@@ -80,11 +80,11 @@ export default function CalendarScreen() {
           ) : (
             <View style={styles.empty}>
               <Art xml={emptyXml} width={96} height={96} />
-              <AppText variant="body" color={colors.text} center>No dreams recorded on this day.</AppText>
+              <AppText variant="body" color={colors.text} center>{t.calendar.emptyDay}</AppText>
               {dreams.length === 0 ? (
                 <>
-                  <AppText variant="small" color={colors.textSecondary} center>Dreams you record will bloom here, on the nights you had them.</AppText>
-                  <View style={{ marginTop: 4 }}><Button label="Record a dream" onPress={() => router.push('/record')} /></View>
+                  <AppText variant="small" color={colors.textSecondary} center>{t.calendar.emptyAll}</AppText>
+                  <View style={{ marginTop: 4 }}><Button label={t.home.recordDream} onPress={() => router.push('/record')} /></View>
                 </>
               ) : null}
             </View>

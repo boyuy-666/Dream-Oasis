@@ -26,16 +26,27 @@ import type { MicPermission } from '../audio/types';
 import type { RecordedAudio, RecordingSession, RecordingSnapshot } from '../audio/recordingSession';
 import type { RecordingStore } from '../audio/recordingFiles';
 import { serialEngine, SerialSpeechEngine } from '../engine/serialEngine';
-import type { SpeechEngine, SpeechLanguage } from '../engine/types';
+import { AUTO_DETECT, type RecognitionLanguage, type SpeechEngine } from '../engine/types';
 import { toVoiceError, VoiceError } from '../errors';
 import type { WhisperModelId } from '../models/catalog';
 import type { ModelManager } from '../models/modelManager';
-import { DEFAULT_VOICE_LANGUAGE, KeyValueStorage, loadVoiceLanguage, saveVoiceLanguage } from '../preferences';
+import { presentTranscript, type ScriptConversionResult, type ScriptConverter } from '../scriptConversion';
 import { cleanTranscript, hasMeaningfulText, looksLikeHallucination } from '../transcript';
 import type { ModelSetup, ModelSetupState } from './modelSetup';
 
 /** Inference threads for the first production configuration (Milestone 2 device tests). */
 export const VOICE_THREADS = 2;
+
+/**
+ * The production recognition settings, fixed: Whisper detects the spoken language ('auto') and
+ * transcribes it in that language (WhisperEngine always sends translate: false) with 2 threads.
+ * Nothing configures them — not the UI language, not a stored preference, not a caller. Only the
+ * development Voice Lab, which drives the engine directly, chooses a language.
+ */
+export const PRODUCTION_RECOGNITION: Readonly<{ language: RecognitionLanguage; threads: number }> = Object.freeze({
+  language: AUTO_DETECT,
+  threads: VOICE_THREADS,
+});
 /** How long to wait for earlier native cleanup before showing the busy state. */
 export const CLEANUP_WAIT_MS = 10_000;
 /** How long to wait for the microphone to be released before showing the busy state. */
@@ -47,22 +58,36 @@ export type VoiceView =
   /** Checking the model, or waiting (bounded) for earlier native cleanup. */
   | { step: 'starting' }
   /** Earlier native work has not finished in time: nothing new starts until it has. Retry / Close. */
-  | { step: 'busy'; reason: 'cleanup' | 'microphone' }
+  | { step: 'busy'; reason: BusyReason }
   | { step: 'setup'; setup: ModelSetupState }
   | { step: 'recording'; rec: RecordingSnapshot }
   /** The microphone was starting when the app left the screen; nothing restarts on its own. */
   | { step: 'interrupted' }
   | { step: 'mic-error'; error: VoiceError; permission: MicPermission | null }
   | { step: 'transcribing'; phase: TranscribePhase }
-  | { step: 'review'; text: string; rawText: string; silent: boolean; possibleHallucination: boolean }
+  | {
+    /** Editable text: the transcript as presented (Chinese in Simplified characters), then the user's edits. */
+    step: 'review'; text: string;
+    /** Whisper's original output, kept unchanged for the whole review session. */
+    rawText: string;
+    silent: boolean; possibleHallucination: boolean;
+    /** Language Whisper detected (e.g. "en", "zh"); kept for diagnostics, not shown to users. */
+    detectedLanguage: string;
+    /** Traditional → Simplified conversion of the presented text (diagnostics; 'failed' keeps the original). */
+    scriptConversion: ScriptConversionResult;
+  }
   | { step: 'no-speech'; silent: boolean }
   | { step: 'transcription-error'; error: VoiceError; needsModel: boolean }
   /** Final. `text` is set only for a confirmed close (Add to dream). */
   | { step: 'closed'; reason: 'confirmed' | 'discarded'; text?: string };
 
+/** What a busy state is waiting for: a closed sheet's cleanup, the microphone, or the previous transcription. */
+export type BusyReason = 'cleanup' | 'microphone' | 'transcription';
+
 export interface VoiceFlowSnapshot {
   view: VoiceView;
-  language: SpeechLanguage;
+  /** Recognition language sent to Whisper: always 'auto' in production (never the UI language). */
+  language: RecognitionLanguage;
   /** Duration of the recording kept for Retry (0 when there is none). */
   recordingMs: number;
 }
@@ -73,12 +98,10 @@ export interface VoiceFlowDeps {
   engine: SpeechEngine;
   store: RecordingStore;
   createSession(): RecordingSession;
-  storage: KeyValueStorage;
   whenMicrophoneFree(timeoutMs: number): Promise<boolean>;
   modelId: WhisperModelId;
-  threads?: number;
-  /** Speech language when none is stored (production: follows the app language). */
-  defaultLanguage?: () => SpeechLanguage;
+  /** Chinese script converter (tests inject one; default: the shared offline OpenCC converter). */
+  scriptConverter?: () => ScriptConverter;
   /** Bounded waits (tests shorten them). */
   cleanupWaitMs?: number;
   microphoneWaitMs?: number;
@@ -110,12 +133,9 @@ function settledWithin(p: Promise<unknown>, timeoutMs: number): Promise<boolean>
 export class VoiceFlow {
   private readonly deps: VoiceFlowDeps;
   private readonly engine: SerialSpeechEngine;
-  private readonly threads: number;
   private readonly cleanupWaitMs: number;
   private readonly microphoneWaitMs: number;
   private view: VoiceView = { step: 'starting' };
-  private language: SpeechLanguage;
-  private languageChosen = false;
   private session: RecordingSession | null = null;
   private unsubscribeSession: (() => void) | null = null;
   private unsubscribeSetup: (() => void) | null = null;
@@ -132,21 +152,19 @@ export class VoiceFlow {
   /** The user (not the system) cancelled the microphone. */
   private userCancelled = false;
   /** What Retry on the busy view resumes. */
-  private busyResume: 'open' | 'record' = 'open';
+  private busyResume: 'open' | 'record' | 'transcribe' = 'open';
   private disposed = false;
   private listeners = new Set<(s: VoiceFlowSnapshot) => void>();
 
   constructor(deps: VoiceFlowDeps) {
     this.deps = deps;
     this.engine = serialEngine(deps.engine);
-    this.threads = deps.threads ?? VOICE_THREADS;
     this.cleanupWaitMs = deps.cleanupWaitMs ?? CLEANUP_WAIT_MS;
     this.microphoneWaitMs = deps.microphoneWaitMs ?? MICROPHONE_WAIT_MS;
-    this.language = deps.defaultLanguage?.() ?? DEFAULT_VOICE_LANGUAGE;
   }
 
   snapshot(): VoiceFlowSnapshot {
-    return { view: this.view, language: this.language, recordingMs: this.audio?.durationMs ?? 0 };
+    return { view: this.view, language: PRODUCTION_RECOGNITION.language, recordingMs: this.audio?.durationMs ?? 0 };
   }
 
   subscribe(listener: (s: VoiceFlowSnapshot) => void): () => void {
@@ -158,9 +176,6 @@ export class VoiceFlow {
   async open(): Promise<void> {
     if (this.disposed || this.view.step === 'closed') return;
     this.set({ step: 'starting' });
-    loadVoiceLanguage(this.deps.storage, this.language).then((l) => {
-      if (!this.languageChosen && !this.disposed) { this.language = l; this.emit(); }
-    }).catch(() => {});
     // A previous voice session may still be releasing native resources: never start on top of it.
     if (!(await voiceTeardownSettled(this.cleanupWaitMs))) {
       this.busy('cleanup', 'open');
@@ -181,10 +196,11 @@ export class VoiceFlow {
   async retryBusy(): Promise<void> {
     if (this.view.step !== 'busy') return;
     if (this.busyResume === 'open') await this.open();
+    else if (this.busyResume === 'transcribe') await this.transcribe();
     else await this.startRecording();
   }
 
-  private busy(reason: 'cleanup' | 'microphone', resume: 'open' | 'record') {
+  private busy(reason: BusyReason, resume: 'open' | 'record' | 'transcribe') {
     this.busyResume = resume;
     this.set({ step: 'busy', reason });
   }
@@ -242,6 +258,12 @@ export class VoiceFlow {
     if (this.disposed || this.view.step !== 'starting') return;
     if (!free) {
       this.busy('microphone', 'record');
+      return;
+    }
+    // The app may have gone to the background during the waits above: never start the microphone
+    // there. The user starts it again from the interrupted screen; nothing restarts on its own.
+    if (!this.appActive) {
+      this.set({ step: 'interrupted' });
       return;
     }
     const session = this.ensureSession();
@@ -305,20 +327,6 @@ export class VoiceFlow {
     }
   }
 
-  // ---- language -----------------------------------------------------------------------------
-
-  /**
-   * Speech recognition language (kept separate from the app's UI language so recognition can
-   * offer more languages later). Remembered; used by the next transcription.
-   */
-  setLanguage(language: SpeechLanguage): void {
-    if (this.view.step === 'transcribing' || language === this.language) return;
-    this.language = language;
-    this.languageChosen = true;
-    void saveVoiceLanguage(this.deps.storage, language);
-    this.emit();
-  }
-
   // ---- transcription ------------------------------------------------------------------------
 
   /** Transcribes the kept recording again (after a failure, no speech, a cancel or a language change). */
@@ -348,8 +356,14 @@ export class VoiceFlow {
     const id = ++this.runId;
     this.backgroundedDuringRun = false;
     this.set({ step: 'transcribing', phase: this.appActive ? 'loading' : 'paused' });
-    await this.inflight.catch(() => undefined); // never overlap the previous run
+    // Never overlap the previous run or other queued engine work — but never wait without
+    // feedback either: after a bounded wait, show the busy state (Retry resumes from here).
+    const quiet = await settledWithin(Promise.all([this.inflight, this.engine.whenIdle()]), this.cleanupWaitMs);
     if (!this.isCurrent(id)) return;
+    if (!quiet) {
+      this.busy('transcription', 'transcribe');
+      return;
+    }
     if (!this.appActive) {
       // Never start GPU work in the background; resume when the app is active again.
       this.pausedForBackground = true;
@@ -373,8 +387,8 @@ export class VoiceFlow {
       }
       this.set({ step: 'transcribing', phase: 'transcribing' });
       const job = engine.transcribeFile(saved.uri, {
-        language: this.language,
-        threads: this.threads,
+        language: PRODUCTION_RECOGNITION.language,
+        threads: PRODUCTION_RECOGNITION.threads,
         // Re-checked when the job reaches the front of the engine queue, right before inference.
         beforeStart: () => this.isCurrent(id) && this.appActive,
       });
@@ -391,12 +405,19 @@ export class VoiceFlow {
         }
         return;
       }
-      const text = cleanTranscript(result.text);
+      // Presented once, before the editable review; later edits are never converted.
+      const presented = presentTranscript(result.text, result.language, this.deps.scriptConverter);
+      const text = cleanTranscript(presented.text);
       if (!hasMeaningfulText(text)) {
         this.set({ step: 'no-speech', silent: audio.silent });
         return;
       }
-      this.set({ step: 'review', text, rawText: result.text, silent: audio.silent, possibleHallucination: audio.silent || looksLikeHallucination(text) });
+      this.set({
+        step: 'review', text, rawText: result.text, silent: audio.silent,
+        possibleHallucination: audio.silent || looksLikeHallucination(text),
+        detectedLanguage: result.language,
+        scriptConversion: presented.conversion,
+      });
     } catch (e) {
       if (!this.isCurrent(id)) return;
       const error = toVoiceError(e, 'transcription-failed');

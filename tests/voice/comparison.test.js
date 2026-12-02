@@ -221,11 +221,18 @@ describe('Whisper engine adapter (whisper.rn stubbed)', () => {
     const engine = new WhisperEngine();
     await engine.load({ modelId: 'base-q5_1', modelUri: '/m/base.bin', useGpu: true });
     const r = await engine.transcribeFile('file:///cache/voice-recordings/rec.wav', { language: 'zh', threads: 2 }).promise;
-    assert.deepEqual(calls.at(-1), ['transcribe', 'file:///cache/voice-recordings/rec.wav', { language: 'zh', maxThreads: 2 }]);
+    // Milestone 3.2: translate: false is now always sent explicitly (never translate to English).
+    assert.deepEqual(calls.at(-1), ['transcribe', 'file:///cache/voice-recordings/rec.wav', { language: 'zh', translate: false, maxThreads: 2 }]);
     assert.equal(r.text, 'hello');
     assert.deepEqual(r.segments, [{ text: 'hello', startMs: 100, endMs: 1500 }]);
     await engine.transcribeFile('/a.wav', { language: 'en' }).promise;
-    assert.deepEqual(calls.at(-1)[2], { language: 'en' });
+    assert.deepEqual(calls.at(-1)[2], { language: 'en', translate: false });
+  });
+  test('G5 production recognition: language "auto" (whisper.rn otherwise defaults to "en") and translate false, 2 threads', async () => {
+    const engine = new WhisperEngine();
+    await engine.load({ modelId: 'small-q5_1', modelUri: '/m/small.bin', useGpu: true });
+    await engine.transcribeFile('/a.wav', { language: 'auto', threads: 2 }).promise;
+    assert.deepEqual(calls.at(-1)[2], { language: 'auto', translate: false, maxThreads: 2 });
   });
   test('G3 remote audio and models are refused before reaching whisper.rn', async () => {
     const engine = new WhisperEngine();

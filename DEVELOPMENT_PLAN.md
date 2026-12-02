@@ -1,6 +1,6 @@
 # Dream Oasis — Development Plan
 
-Last updated: December 2, 2026. On `main`: **Development Build migration complete** (18/18 physical iPhone regression tests passed). In progress on `feature/voice-to-text`: **Voice-to-Text** — Milestone 1 verified on the iPhone (11/11); Milestone 2 English and Mandarin model comparisons succeeded on the iPhone (remaining stability checks pending); **Milestone 3** (end-to-end voice recording in Quick and Detailed Record, Whisper Small Q5_1) — first iPhone QA 64/70 passed, 5 failed, 1 not tested; **Milestone 3.1** (fixes for those failures, app language setting, refined voice UI) implemented and validated in code, iPhone retest pending.
+Last updated: December 2, 2026. On `main`: **Development Build migration complete** (18/18 physical iPhone regression tests passed). In progress on `feature/voice-to-text`: **Voice-to-Text** — Milestone 1 verified on the iPhone (11/11); Milestone 2 English and Mandarin model comparisons succeeded on the iPhone (remaining stability checks pending); **Milestone 3** (end-to-end voice recording in Quick and Detailed Record, Whisper Small Q5_1) — first iPhone QA 64/70 passed, 5 failed, 1 not tested; **Milestone 3.1** (fixes for those failures, app language setting, refined voice UI) passed the iPhone retest (reported by the product owner); **Milestone 3.2** (whole-app English / Simplified Chinese, CJK typography, automatic speech-language detection, Simplified Chinese transcripts) implemented, validated in code and committed; iPhone testing pending.
 
 ## Phase 1 — Project initialization ✅
 - Expo SDK 58 + TypeScript + Expo Router scaffolded in the existing repo
@@ -264,8 +264,84 @@ Tests: 279 (`npm run test:voice`): 233 existing (VF15 and VF17 updated for the n
 record-again requirements) + 46 new (serial engine incl. the whisper.rn abort hazard, lifecycle
 regressions with controllable native gates, language, strings, formatting, waveform, download sync).
 
-Next: iPhone retest of Milestone 3.1 · long recordings (towards 10 minutes) · unconfirmed transcript
-recovery · Chinese script conversion (if approved) · full-app localization · performance testing.
+iPhone retest of Milestone 3.1: passed (reported by the product owner, Dec 2, 2026).
+
+**Milestone 3.2 — global localization, CJK typography, automatic speech detection: implemented
+(Dec 2, 2026), iPhone and visual testing pending**
+Language (supersedes the Milestone 3.1 language decisions)
+- English is the default on every install; the device language is never read and there is no
+  System Default option. Profile › Settings › Language opens a sheet (English, 简体中文). The choice
+  applies immediately (no restart; navigation, forms, drafts and data untouched) and is stored
+  under the existing key `dream-oasis:app-locale:v1` with latest-wins ordered writes, so rapid
+  switching can never leave an older choice stored.
+- Every production screen and shared component is localized, including accessibility labels and
+  hints (the development-only Voice Lab stays English). Typed catalogues `src/i18n/messages/en.ts`
+  (source) and `zh-Hans.ts` (`Messages` type: missing or extra keys fail `typecheck`), accessed
+  with `useI18n()` → `{ locale, t, v }`; interpolation and counts are functions.
+- Domain values are translated at display time only (`src/i18n/domain.ts`): rarity, 18 moods,
+  elements, symbols and built-in tags. Generated card titles ("The Water Reverie" → 水之遐想,
+  "Unnamed Dream" → 无名之梦) and the Reflection are translated only when the stored text exactly
+  matches generateCard's template; anything else (custom titles, user words, edited or older
+  Reflections, custom tags, people, places, dream text) is shown exactly as stored. Nothing is
+  rewritten, regenerated or re-rolled; storage and draft schemas are unchanged.
+- Dates: centralized locale-aware formatting in `utils/dreamDates.ts` (date keys, never via UTC)
+  and `utils/dates.ts` (timestamps in local time): "Dreamed on December 1, 2026" / "梦见于 2026年12月1日",
+  "Recorded December 2, 2026 · 3:41 PM" / "记录于 2026年12月2日 · 15:41". English output is unchanged.
+CJK typography (`src/theme/cjk.ts`)
+- Chosen from the text itself (Han, kana, Hangul, CJK punctuation), not from the UI locale, so
+  Chinese dreams in the English UI are also set correctly. iOS system font PingFang SC (no new
+  font); never italic; weights 400–600; letter spacing 0; no uppercase transform; display sizes
+  × 0.94 (detail title 28 pt, card titles ≈ 22.5–24 pt); line height 1.3× titles, 1.6× paragraphs,
+  1.4× UI labels. Applied automatically by `AppText` and `TextField`.
+- Dream Card (`components/card/cardLayout.ts`): titles wrap to at most 2 lines on the card
+  (truncated there only; the detail view shows the full title); with a 2-line title the Reflection
+  preview drops to 1 line and the body gaps tighten so the Element / Emotion row and date stay in
+  the frame. Proportions and artwork unchanged. The card back tagline is localized.
+Speech recognition
+- Whisper now auto-detects the spoken language: `language: 'auto'`, `translate: false`,
+  `maxThreads: 2` (verified against whisper.rn 0.7.4: an empty language would silently mean "en").
+  The production flow no longer reads the stored speech-language preference
+  (`voice/preferences.ts` is legacy, Voice Lab keeps its manual selector). The detected language
+  is kept on the review state for diagnostics only (never logged). A language-specific retry was
+  evaluated and not implemented (needs product approval).
+Lifecycle fixes
+- A: the app state is re-checked immediately before the native microphone start (after any
+  waits); backgrounded → "Recording didn't start", no capture, no automatic restart on return.
+- B: locale persistence race (latest-wins writes, a superseded write is skipped).
+- C: Retry after a cancelled transcription waits for the previous native job only for a bounded
+  time, then shows a recoverable busy state (Try again / Close); never overlaps inference and
+  never releases the previous job's WAV or slot on a timeout.
+Final review (approved by the product owner, Dec 2, 2026)
+- Simplified Chinese transcripts: `opencc-js` 1.4.2 installed (pinned exactly; the only
+  package-lock change is its own entry; no install scripts, no dependencies; registry-signed with
+  SLSA provenance; integrity hash verified). Only the `opencc-js/t2cn` entry is imported (Metro
+  bundles `dist/esm/t2cn.js`). A transcript Whisper detected as Chinese (`zh`/`yue`) with no kana
+  or Hangul is converted Traditional → Simplified (`tw` → `cn`: characters only, never vocabulary)
+  once, before the editable review; Whisper's raw output is kept for the session; English,
+  Japanese, Korean and other languages are untouched; user edits, dreams and drafts are never
+  converted; independent of the UI language; a failure keeps the original. Release bundle:
+  3,293,969 → 3,402,341 bytes of Hermes bytecode (+108 KB, +57 KB gzipped). MIT and Apache-2.0
+  notices in `THIRD_PARTY_NOTICES.md`.
+- Production recognition is fixed (`PRODUCTION_RECOGNITION`: 'auto', 2 threads; WhisperEngine
+  always `translate: false`); `VoiceFlow` no longer accepts a language or thread override.
+- Typography: CJK styling only when CJK is the text's main script (≥ 1 CJK character per 4 Latin
+  letters), so English text with a Chinese word keeps the Latin typography; Japanese text (kana)
+  uses Hiragino Sans and Korean Apple SD Gothic Neo, never PingFang SC.
+- Card: the title's measured line count (onTextLayout) decides the Reflection lines; the
+  Reflection is the only body row that may shrink, so metadata and the date stay in the frame.
+- Visible validation/save messages are stored as message references and follow a language change.
+- Profile: an opaque status-bar backdrop keeps scrolled content out from under the clock / Dynamic
+  Island (likely cause of the reported overlap; device verification pending).
+
+Tests: 337 (`npm run test:voice`): 279 from Milestone 3.1 (G2, LO2–LO7, VF5, VF18, VF19 updated
+to the approved Milestone 3.2 language requirements) + 58 new (lifecycle A/C, locale race, Whisper
+config, message key completeness, domain values, content and Reflection preservation, dates in
+both locales and time zones, CJK typography and script fonts, card title layout, English default,
+script conversion, fixed recognition settings, localized messages and sample).
+
+Next: iPhone and visual testing of Milestone 3.2 · Voice Lab archive/removal (separate cleanup
+commit after device acceptance) · long recordings (towards 10 minutes) · unconfirmed transcript
+recovery · performance testing.
 
 ## Phase 3 — Dream Cards & AI
 - Replace `generateCard` with a free-tier or on-device model behind the same interface
@@ -284,7 +360,7 @@ recovery · Chinese script conversion (if approved) · full-app localization · 
 
 ## Open decisions
 - Transcription thread count (2 is the initial setting, not a proven optimum)
-- Chinese script conversion dependency (`opencc-js` t2cn proposed; needs approval)
+- Language-specific transcription retry when auto-detection picks the wrong language (evaluated, not built)
 - Production recording limit beyond 60 s (target 10 minutes)
 - Which free AI provider / on-device model to use for interpretations
 - Whether to add cloud sync

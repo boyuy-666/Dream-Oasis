@@ -2,7 +2,7 @@
 
 AI-powered dream journaling and Dream Card collection app. React Native + Expo (SDK 58.0.25 — do not upgrade or downgrade) + TypeScript + Expo Router. Tested on a physical iPhone through an Expo **development build** (`expo-dev-client`), compiled locally on a Mac.
 
-**Status (Dec 1, 2026):** Development Build migration complete on `main` (18/18 physical iPhone regression tests passed). On branch `feature/voice-to-text` (not merged): Voice-to-Text Milestones 1–2 (on-device Whisper, development-only Voice Lab, Base/Small comparison); Milestone 3 (end-to-end voice recording in Quick and Detailed Record with Whisper Small Q5_1) device-tested 64/70; Milestone 3.1 (lifecycle fixes, app language, refined voice UI) implemented, iPhone retest pending. Roadmap and done list: `DEVELOPMENT_PLAN.md`.
+**Status (Dec 2, 2026):** Development Build migration complete on `main` (18/18 physical iPhone regression tests passed). On branch `feature/voice-to-text` (not merged): Voice-to-Text Milestones 1–2 (on-device Whisper, development-only Voice Lab, Base/Small comparison); Milestone 3 (end-to-end voice recording in Quick and Detailed Record with Whisper Small Q5_1) device-tested 64/70; Milestone 3.1 (lifecycle fixes, app language, refined voice UI) passed the iPhone retest; Milestone 3.2 (whole-app English/Simplified Chinese, CJK typography, automatic speech-language detection, Simplified Chinese transcripts via opencc-js) committed, iPhone testing pending. Roadmap and done list: `DEVELOPMENT_PLAN.md`.
 
 ## Workflow (hybrid, verified)
 | Where | Role |
@@ -27,7 +27,7 @@ npm run test:voice   # voice logic tests (node:test, Node 22+, no extra dependen
 npx expo export --platform ios --output-dir <tmp>   # verifies the iOS bundle compiles
 npx expo run:ios --device     # macOS only: generate ios/, compile with Xcode, install on the iPhone
 ```
-Run `typecheck` and `lint` (and `test:voice` for anything under `src/voice/`) before declaring any task done.
+Run `typecheck` and `lint` (and `test:voice` for anything under `src/voice/`, `src/i18n/`, `src/theme/cjk.ts`, card layout or date formatting) before declaring any task done.
 
 ## Rules
 - **Never push to GitHub without the owner's explicit approval.** Develop on the designated feature branch; do not commit unless asked.
@@ -39,7 +39,9 @@ Run `typecheck` and `lint` (and `test:voice` for anything under `src/voice/`) be
 
 ## Voice-to-Text rules (`src/voice/`)
 - Product decisions: **Whisper Small Q5_1 (multilingual) is the only production model** (`PRODUCTION_MODEL_ID`), downloaded on demand after the user confirms (~190 MB), never bundled. Base Q5_1 is for the development Voice Lab only. Record first, transcribe after the recording ends; never live/incremental inference. English and Mandarin.
-- Production flow: Record's **Speak** button → `ui/VoiceSheet.tsx` → `flow/voiceFlow.ts` (setup routing, recording, automatic transcription with 2 threads, review) with `flow/modelSetup.ts` (app-wide download/verify state). The dream form changes only on **Add to dream**, via `addDictationToForm` (appends a paragraph; never replaces text or touches other fields). Language preference key: `dream-oasis:voice-language:v1`.
+- Production flow: Record's **Speak** button → `ui/VoiceSheet.tsx` → `flow/voiceFlow.ts` (setup routing, recording, automatic transcription with 2 threads, review) with `flow/modelSetup.ts` (app-wide download/verify state). The dream form changes only on **Add to dream**, via `addDictationToForm` (appends a paragraph; never replaces text or touches other fields).
+- Recognition language: Whisper auto-detects (`language: 'auto'`, `translate: false`, `maxThreads: 2`; whisper.rn treats an empty language as "en", so always pass `'auto'` explicitly). These are fixed in `PRODUCTION_RECOGNITION` (`flow/voiceFlow.ts`; `VoiceFlow` accepts no language or thread override) and `engine/whisperEngine.ts` (always `translate: false`). Never translate. No production language selector and no language-specific retry; the detected language is kept on the review state for diagnostics only.
+- Chinese script: `voice/scriptConversion.ts` converts a new transcript that Whisper detected as Chinese (`zh`/`yue`, no kana or Hangul in the text) from Traditional to Simplified characters with `opencc-js` 1.4.2 (`opencc-js/t2cn` only, `tw` → `cn`, characters only — no vocabulary replacement), once, before the editable review. `rawText` keeps Whisper's output for the session; user edits, saved dreams and drafts are never converted; independent of the UI language; on failure the original is shown (`scriptConversion: 'failed'`). Licence notices: `THIRD_PARTY_NOTICES.md`. `voice/preferences.ts` (`dream-oasis:voice-language:v1`) is legacy: production never reads it; the Voice Lab keeps manual selection.
 - Engine access goes through one serial queue (`engine/serialEngine.ts`, `getSpeechEngine()`): whisper.rn's abort hits whichever job is active, so never start native work outside the queue and never call a raw engine's `stop()` yourself.
 - Dismissal: every exit of the voice flow ends in `closed`; `flow/sheetBinding.ts` delivers a confirmed text once, then dismisses once. Never start new native work while earlier cleanup is unresolved — wait (bounded), then show the busy state.
 - On-device only: `whisper.rn` 0.7.4 (whisper.cpp, Metal). No cloud transcription, no audio uploads. Models and audio are accepted only as local `file://` paths.
@@ -53,8 +55,15 @@ Run `typecheck` and `lint` (and `test:voice` for anything under `src/voice/`) be
 - Do not overwrite existing files without reading them first.
 
 ## Language
-- App UI locale: `src/i18n/` (`locale.ts` pure, `localeStore.ts` hook `useAppLocale()`, key `dream-oasis:app-locale:v1`). Locales: `en`, `zh-Hans`; set in Profile. Only the voice feature is localized (`i18n/voiceStrings.ts`); other screens are still English.
-- Speech recognition language is separate (`voice/preferences.ts`) and follows the UI locale by default. Don't name specific recognition languages in setup copy.
+- App UI locale: `en` (default) and `zh-Hans`, chosen in Profile › Settings › Language. English is the default on every install: never read the device language and offer no System Default. Changes apply immediately (no restart, no navigation/form/draft reset). Key `dream-oasis:app-locale:v1` (never change); `locale.ts` is pure, with latest-wins ordered writes (`createLocalePersistence`); `localeStore.ts` (`useAppLocale()`, `setAppLocale`, `loadLocale` before the splash hides).
+- All user-visible text, including accessibility labels/hints, comes from the typed catalogues `i18n/messages/en.ts` (source; `Messages` type) and `zh-Hans.ts` (must satisfy `Messages`: no missing/extra keys). In components use `const { locale, t, v } = useI18n()` (`t` app messages, `v` voice strings). Interpolation and counts are functions in the catalogue. No hardcoded UI strings in production code; the dev-only Voice Lab may stay English. Internal English strings (e.g. `EMPTY_MOODS_ERROR`) are sentinels: map them to `t` before showing.
+- Domain values: translate only at display time with `i18n/domain.ts` (rarity, moods, elements, symbols/built-in tags, generated titles, Reflection). Template text is translated only on an exact template match; user content (dream text, custom titles, people, places, custom tags, edited Reflections) is always shown as stored. Never store translated values, never translate ids. Keep `domain.ts` in sync with `generateCard` (tests enforce coverage).
+- Messages kept in state (validation/save errors) use `useMessageState()` (`i18n/useMessageState.ts`): store a reference `(m) => m.record.textError`, not translated text, so a visible message follows a language change.
+- Dates: use the locale-aware helpers in `utils/dreamDates.ts` (date keys, from their own components — never through UTC) and `utils/dates.ts` (timestamps, local time); pass `locale`. No AI or cloud translation. Traditional→Simplified conversion of voice transcripts uses `opencc-js` 1.4.2 (approved, pinned exactly; see Voice-to-Text rules); don't use it on stored user content.
+
+## CJK typography
+- `theme/cjk.ts`: CJK styling is chosen from the text itself, not the UI locale (`i18n/script.ts`: `cjkDominantScript` — at least one CJK character per four Latin letters, so mostly-English text keeps the Latin typography). iOS system font per script: `PingFang SC` (Chinese; Han-only text counts as Chinese), `Hiragino Sans` (Japanese, kana present), `Apple SD Gothic Neo` (Korean); no bundled CJK font. Never italic, weights 400–600, letter spacing 0, no uppercase, display sizes × `CJK_DISPLAY_SCALE` (0.94), line height 1.3× titles / 1.6× paragraphs / 1.4× UI. `AppText` (optional `cjkRole`) and `TextField` apply it automatically; don't hand-roll CJK styles elsewhere.
+- Dream Card text layout rules live in `components/card/cardLayout.ts` (title ≤ 2 lines on the card, truncated only there; the Reflection preview drops to 1 line when the title renders on 2 — measured with `onTextLayout`, `cardBodyLayout` — and is the only body row allowed to shrink). The detail view always shows the full title.
 
 ## Layout
 ```
@@ -67,12 +76,12 @@ src/app/            Expo Router routes only
   calendar.tsx        Dream Calendar (opened from Collection)
   dev/voice-lab.tsx   Voice Lab (development builds only; redirects in release)
 src/art/botanical.ts  Night Garden SVG engine: 10 motifs, card back, ornaments, decor
-src/components/ui/    AppText, Art, Button, Chip, DreamRow, GlassCard, Icon, Screen, Segmented, StatTile, TextField,
+src/components/ui/    AppText (auto CJK), Art, Button, Chip, DreamRow, GlassCard, Icon, Screen, Segmented, StatTile, TextField,
                       MoodSelector, DreamDatePicker, CalendarGrid, GardenDialog, UnsavedChangesDialog,
-                      DeleteDreamDialog, RecordExitDraftDialog, DraftRecoveryDialog
-src/components/card/  DreamCard (size-aware, rarity treatments), CardBack, CardFlip
+                      DeleteDreamDialog, RecordExitDraftDialog, DraftRecoveryDialog, LanguageSheet
+src/components/card/  DreamCard (size-aware, rarity treatments), cardLayout (title/reflection layout rules), CardBack, CardFlip
 src/components/navigation/TabBar.tsx  custom tab bar (hidden on Record)
-src/theme/            colors, typography, spacing tokens
+src/theme/            colors, typography, spacing tokens, cjk (CJK typography)
 src/data/             types, moods (18 emotions; 5 visible + 13 under More), dreamForm, sample dreams
 src/store/            DreamsContext (AsyncStorage key `dream-oasis:dreams:v1` — never change; ordered
                       read-modify-write queue; addDream resolves only after storage accepts the record)
@@ -80,13 +89,16 @@ src/store/            DreamsContext (AsyncStorage key `dream-oasis:dreams:v1` �
 src/utils/            generateCard (rarity/content logic), dreamCreate (validated, draftId-idempotent creation),
                       dreamDraft + draftStore (draft schema, parsing, ordered draft writes), dreamEdit, dreamDelete,
                       moodSelection (1–3 ordered moods, legacy `mood` support), dreamDates (calendar days), dreamView, stats, dates
-src/i18n/             App locale (en, zh-Hans), formatting, voice strings
+src/i18n/             locale + localeStore (app language), messages/ (en, zh-Hans typed catalogues), useI18n, useMessageState,
+                      domain (display labels for stored values), script (CJK script detection), format, voiceStrings
 src/voice/            On-device speech: engine/ (SpeechEngine interface, WhisperEngine), models/ (catalog, ModelManager,
                       expo-file-system adapter), audio/ (capture driver, RecordingSession, PCM/WAV, temp recordings),
                       engine/serialEngine (one queue for all native work), flow/ (modelSetup, voiceFlow, sheetBinding),
-                      ui/ (VoiceSheet, Waveform, waveformShape), transcript (clean/append), preferences,
+                      ui/ (VoiceSheet, Waveform, waveformShape), transcript (clean/append), scriptConversion (OpenCC t2cn), preferences,
                       eval/ (WER/CER, model comparison; dev only), errors, runtime (shared instances), lab/ (Voice Lab; dev only)
-tests/voice/          node:test suites for src/voice (`npm run test:voice`); register.js loads TS + `@/`
+tests/voice/          node:test suites (`npm run test:voice`): voice, lifecycle, locale, i18n (keys, domain, dates, CJK, card layout),
+                      script conversion and production recognition settings;
+                      register.js loads TS + `@/`
 docs/voice-lab-testing.md  iPhone procedure for the Voice Lab microphone test and Base/Small comparison
 docs/voice-recording-testing.md  iPhone procedure for the production voice recording MVP
 assets/voice-lab/     Voice Lab sample audio (development only; see its README for source and licence)

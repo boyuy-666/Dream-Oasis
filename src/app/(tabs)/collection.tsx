@@ -8,13 +8,15 @@ import { renderEmptyArt } from '@/art/botanical';
 import { DreamCard } from '@/components/card';
 import { AppText, Art, Button, Chip, Icon } from '@/components/ui';
 import { Rarity } from '@/data/types';
+import { rarityLabel } from '@/i18n/domain';
+import { useI18n } from '@/i18n/useI18n';
 import { useDreams } from '@/store/DreamsContext';
 import { colors, fonts, radius, spacing } from '@/theme';
-import { capitalize, DreamView, RARITY_RANK, toDreamViews } from '@/utils/dreamView';
+import { DreamView, RARITY_RANK, toDreamViews } from '@/utils/dreamView';
 
 type Filter = 'all' | Rarity;
 type Sort = 'newest' | 'oldest' | 'rarity';
-const SORT_LABEL: Record<Sort, string> = { newest: 'Newest first', oldest: 'Oldest first', rarity: 'Rarest first' };
+const SORTS: Sort[] = ['newest', 'oldest', 'rarity'];
 const ORDER: Rarity[] = ['legendary', 'epic', 'rare', 'common'];
 const STAGGER = 34;
 
@@ -24,7 +26,10 @@ export default function CollectionScreen() {
   const { width, height } = useWindowDimensions();
   const { highlight } = useLocalSearchParams<{ highlight?: string }>();
   const { dreams } = useDreams();
-  const views = useMemo(() => toDreamViews(dreams), [dreams]);
+  const { t, locale } = useI18n();
+  const views = useMemo(() => toDreamViews(dreams, locale), [dreams, locale]);
+  const sortLabel = (s: Sort) => (s === 'newest' ? t.collection.sortNewest : s === 'oldest' ? t.collection.sortOldest : t.collection.sortRarest);
+  const rl = (r: Rarity) => rarityLabel(r, locale);
 
   const [filter, setFilter] = useState<Filter>('all');
   const [sort, setSort] = useState<Sort>('newest');
@@ -54,27 +59,27 @@ export default function CollectionScreen() {
     <View style={styles.header}>
       <View style={{ gap: 8 }}>
         <View style={styles.eyebrowRow}>
-          <AppText variant="label" color={colors.textSecondary}>Collection</AppText>
+          <AppText variant="label" color={colors.textSecondary}>{t.collection.eyebrow}</AppText>
           <Pressable
             onPress={() => router.push('/calendar')}
             style={({ pressed }) => [styles.calendarBtn, pressed && { opacity: 0.8 }]}
             accessibilityRole="button"
-            accessibilityLabel="Open Dream Calendar"
+            accessibilityLabel={t.collection.calendarA11y}
             hitSlop={6}
           >
             <Icon name="calendar" size={18} color={colors.text} />
           </Pressable>
         </View>
         <View style={styles.headRow}>
-          <AppText variant="title">Your night{'\n'}garden</AppText>
+          <AppText variant="title">{t.collection.title}</AppText>
           <View style={{ alignItems: 'flex-end' }}>
             <AppText style={styles.count}>{views.length}</AppText>
-            <AppText variant="caption" color={colors.textSecondary}>{views.length === 1 ? 'card' : 'cards'} collected</AppText>
+            <AppText variant="caption" color={colors.textSecondary}>{t.collection.collected(views.length)}</AppText>
           </View>
         </View>
       </View>
       <View style={{ gap: 10 }}>
-        <View style={styles.bar} accessibilityLabel={`Rarity: ${ORDER.map((r) => `${counts[r]} ${r}`).join(', ')}`}>
+        <View style={styles.bar} accessibilityLabel={t.collection.rarityA11y(ORDER.map((r) => `${counts[r]} ${rl(r)}`).join(', '))}>
           {views.length
             ? ORDER.filter((r) => counts[r]).map((r) => <View key={r} style={{ flex: counts[r], backgroundColor: colors.rarity[r] }} />)
             : <View style={{ flex: 1, backgroundColor: colors.border }} />}
@@ -82,21 +87,21 @@ export default function CollectionScreen() {
         <View style={styles.legend}>
           {ORDER.map((r) => (
             <AppText key={r} variant="caption" color={colors.textSecondary}>
-              <AppText variant="caption" color={colors.text} style={{ fontFamily: fonts.bodySemibold }}>{counts[r]}</AppText> {capitalize(r)}
+              <AppText variant="caption" color={colors.text} style={{ fontFamily: fonts.bodySemibold }}>{counts[r]}</AppText> {rl(r)}
             </AppText>
           ))}
         </View>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters} style={styles.filterScroll}>
         {(['all', ...ORDER] as Filter[]).map((f) => (
-          <Chip key={f} marker={false} label={f === 'all' ? 'All' : capitalize(f)} count={f === 'all' ? views.length : counts[f]} selected={filter === f} onPress={() => setFilter(f)} />
+          <Chip key={f} marker={false} label={f === 'all' ? t.collection.all : rl(f)} count={f === 'all' ? views.length : counts[f]} selected={filter === f} onPress={() => setFilter(f)} />
         ))}
       </ScrollView>
       <View style={styles.toolbar}>
-        <AppText variant="caption" color={colors.textSecondary}>{filter === 'all' ? `Showing all ${list.length}` : `${list.length} ${filter}`}</AppText>
-        <Pressable ref={sortRef} onPress={openMenu} style={styles.sortBtn} accessibilityRole="button" accessibilityLabel={`Sort: ${SORT_LABEL[sort]}`} hitSlop={6}>
+        <AppText variant="caption" color={colors.textSecondary}>{filter === 'all' ? t.collection.showingAll(list.length) : t.collection.showingFiltered(list.length, rl(filter))}</AppText>
+        <Pressable ref={sortRef} onPress={openMenu} style={styles.sortBtn} accessibilityRole="button" accessibilityLabel={t.collection.sortA11y(sortLabel(sort))} hitSlop={6}>
           <Icon name="sort" size={16} color={colors.textSecondary} />
-          <AppText variant="small" color={colors.textSecondary}>{SORT_LABEL[sort]}</AppText>
+          <AppText variant="small" color={colors.textSecondary}>{sortLabel(sort)}</AppText>
         </Pressable>
       </View>
     </View>
@@ -105,16 +110,16 @@ export default function CollectionScreen() {
   const empty = (
     <View style={styles.empty}>
       <Art xml={emptyXml} width={132} height={132} />
-      <AppText variant="heading" center>{views.length ? `No ${filter} blooms yet` : 'Your garden is waiting'}</AppText>
+      <AppText variant="heading" center>{views.length && filter !== 'all' ? t.collection.noFiltered(rl(filter)) : t.collection.emptyTitle}</AppText>
       <AppText variant="small" color={colors.textSecondary} center style={{ maxWidth: 270 }}>
         {views.length
-          ? filter === 'legendary' ? 'Legendary cards are rare. Vivid, detailed entries give them a better chance to appear.' : 'Keep recording. New cards appear here as your garden grows.'
-          : 'Every dream you record grows into a card. Your first one is a few sentences away.'}
+          ? filter === 'legendary' ? t.collection.legendaryHint : t.collection.keepRecording
+          : t.collection.emptyBody}
       </AppText>
       <View style={{ marginTop: 6 }}>
         {views.length
-          ? <Button label="Show all cards" variant="secondary" onPress={() => setFilter('all')} />
-          : <Button label="Record a dream" onPress={() => router.push('/record')} />}
+          ? <Button label={t.collection.showAll} variant="secondary" onPress={() => setFilter('all')} />
+          : <Button label={t.home.recordDream} onPress={() => router.push('/record')} />}
       </View>
     </View>
   );
@@ -123,7 +128,7 @@ export default function CollectionScreen() {
     <Pressable
       onPress={() => router.push(`/card/${item.id}`)}
       accessibilityRole="button"
-      accessibilityLabel={`Open ${item.title}`}
+      accessibilityLabel={t.collection.openA11y(item.title)}
       style={({ pressed }) => [{ width: cellW, transform: [{ translateY: index % 2 ? STAGGER : 0 }, { scale: pressed ? 0.975 : 1 }] }]}
     >
       {({ pressed }) => (
@@ -155,11 +160,11 @@ export default function CollectionScreen() {
         windowSize={7}
       />
       {menu && (
-        <Pressable style={[StyleSheet.absoluteFill, { height }]} onPress={() => setMenu(null)} accessibilityLabel="Close sort menu">
+        <Pressable style={[StyleSheet.absoluteFill, { height }]} onPress={() => setMenu(null)} accessibilityLabel={t.collection.closeSort}>
           <View style={[styles.menu, { top: menu.top, right: menu.right }]} accessibilityRole="menu">
-            {(Object.keys(SORT_LABEL) as Sort[]).map((s) => (
+            {SORTS.map((s) => (
               <Pressable key={s} onPress={() => { setSort(s); setMenu(null); }} style={({ pressed }) => [styles.menuItem, pressed && { backgroundColor: colors.paperA06 }]} accessibilityRole="menuitem" accessibilityState={{ checked: sort === s }}>
-                <AppText variant="small" color={sort === s ? colors.text : colors.textSecondary}>{SORT_LABEL[s]}</AppText>
+                <AppText variant="small" color={sort === s ? colors.text : colors.textSecondary}>{sortLabel(s)}</AppText>
                 {sort === s && <Icon name="check" size={16} color={colors.glow} weight={2.2} />}
               </Pressable>
             ))}

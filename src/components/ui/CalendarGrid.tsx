@@ -2,27 +2,29 @@ import * as Haptics from 'expo-haptics';
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { useI18n } from '@/i18n/useI18n';
 import { colors, fonts } from '@/theme';
 import {
-  compareKeys, DateKey, formatKeyLong, formatMonth, monthGrid, MonthRef, parseKey, WEEKDAY_LABELS, WEEKDAY_NAMES, weekdayIndex,
+  compareKeys, DateKey, formatKeyLong, formatMonth, monthGrid, MonthRef, parseKey, weekdayIndex, weekdayLabels, weekdayNames,
 } from '@/utils/dreamDates';
 import { AppText } from './AppText';
 import { Icon } from './Icon';
 
 /** Month title with previous / next buttons. `canNext` is false at the current month. */
 export function MonthHeader({ month, onPrev, onNext, canNext }: { month: MonthRef; onPrev: () => void; onNext: () => void; canNext: boolean }) {
+  const { t, locale } = useI18n();
   return (
     <View style={styles.header}>
-      <Pressable onPress={onPrev} style={styles.navBtn} accessibilityRole="button" accessibilityLabel="Previous month" hitSlop={6}>
+      <Pressable onPress={onPrev} style={styles.navBtn} accessibilityRole="button" accessibilityLabel={t.calendar.prevMonth} hitSlop={6}>
         <Icon name="back" size={18} color={colors.text} />
       </Pressable>
-      <AppText variant="heading" accessibilityRole="header" style={styles.monthTitle}>{formatMonth(month)}</AppText>
+      <AppText variant="heading" accessibilityRole="header" style={styles.monthTitle}>{formatMonth(month, locale)}</AppText>
       <Pressable
         onPress={onNext}
         disabled={!canNext}
         style={[styles.navBtn, !canNext && styles.navDisabled]}
         accessibilityRole="button"
-        accessibilityLabel="Next month"
+        accessibilityLabel={t.calendar.nextMonth}
         accessibilityState={{ disabled: !canNext }}
         hitSlop={6}
       >
@@ -44,10 +46,11 @@ interface GridProps {
 /** Monday-first month grid. Future days are disabled; row count follows the month. */
 export function CalendarGrid({ month, selected, today, onSelect, counts }: GridProps) {
   const rows = monthGrid(month);
+  const { t, locale } = useI18n();
   return (
     <View style={styles.grid}>
       <View style={styles.row} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        {WEEKDAY_LABELS.map((w) => <AppText key={w} variant="caption" color={colors.textMuted} style={styles.weekday}>{w}</AppText>)}
+        {weekdayLabels(locale).map((w) => <AppText key={w} variant="caption" color={colors.textMuted} style={styles.weekday}>{w}</AppText>)}
       </View>
       {rows.map((row, r) => (
         <View key={r} style={styles.row}>
@@ -57,7 +60,7 @@ export function CalendarGrid({ month, selected, today, onSelect, counts }: GridP
             const isSelected = key === selected;
             const isToday = key === today;
             const n = counts?.get(key) ?? 0;
-            const label = `${WEEKDAY_NAMES[weekdayIndex(key)]}, ${formatKeyLong(key)}${isToday ? ', today' : ''}${counts ? `, ${n === 0 ? 'no dreams' : n === 1 ? '1 dream' : `${n} dreams`}` : ''}`;
+            const label = t.calendar.dayA11y(weekdayNames(locale)[weekdayIndex(key)], formatKeyLong(key, locale), isToday, counts ? n : null);
             return (
               <Pressable
                 key={key}

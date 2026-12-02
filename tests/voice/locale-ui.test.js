@@ -4,7 +4,7 @@ require('./register');
 const { describe, test } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { APP_LOCALES, APP_LOCALE_KEY, parseAppLocale, localeFromTag, speechLanguageForLocale, loadAppLocale, saveAppLocale } = require('@/i18n/locale');
+const { APP_LOCALES, APP_LOCALE_KEY, parseAppLocale, loadAppLocale, saveAppLocale, createLocalePersistence } = require('@/i18n/locale');
 const { VOICE_STRINGS, voiceStrings } = require('@/i18n/voiceStrings');
 const { formatStorage, formatClock } = require('@/i18n/format');
 const { VOICE_LANGUAGE_KEY, loadVoiceLanguage } = require('@/voice/preferences');
@@ -24,61 +24,97 @@ describe('app language preference', () => {
     assert.equal(parseAppLocale('fr'), null);
     assert.equal(parseAppLocale(null), null);
   });
-  test('LO2 device language fallback: any Chinese tag → Simplified Chinese UI, anything else → English', () => {
-    for (const tag of ['zh', 'zh-CN', 'zh-Hans-CN', 'zh-Hant-TW', 'zh_HK']) assert.equal(localeFromTag(tag), 'zh-Hans', tag);
-    for (const tag of ['en-US', 'en-GB', 'fr-FR', 'ja-JP', '', null, undefined]) assert.equal(localeFromTag(tag), 'en', String(tag));
-  });
-  test('LO3 first launch: device language is used and saved; speech recognition follows it', async () => {
+  // Milestone 3.2 changed these requirements: English is the default, the device language is
+  // never followed, and the UI language no longer sets the speech-recognition language.
+  test('LO2 English is the default regardless of the device language; nothing is written on first launch', async () => {
     const storage = memoryStorage();
-    storage.map.set(VOICE_LANGUAGE_KEY, 'en'); // left over from the Milestone 3 language selector
-    assert.equal(await loadAppLocale(storage, 'zh-Hans-CN'), 'zh-Hans');
-    assert.equal(storage.map.get(APP_LOCALE_KEY), 'zh-Hans');
-    assert.equal(storage.map.get(VOICE_LANGUAGE_KEY), 'zh');
+    assert.equal(await loadAppLocale(storage, 'zh-Hans-CN'), 'en', 'a device-language argument is ignored');
+    assert.equal(storage.map.size, 0);
+    const mod = require('@/i18n/locale');
+    assert.equal(mod.localeFromTag, undefined, 'no device-language mapping is exported');
+    assert.equal(mod.deviceLanguageTag, undefined, 'the device language is not read');
   });
-  test('LO4 a stored choice wins over the device language and is not rewritten', async () => {
+  test('LO3 an existing valid preference is kept (migration from Milestone 3.1); the legacy speech key is left alone', async () => {
+    const storage = memoryStorage();
+    storage.map.set(APP_LOCALE_KEY, 'zh-Hans');
+    storage.map.set(VOICE_LANGUAGE_KEY, 'en');
+    assert.equal(await loadAppLocale(storage), 'zh-Hans');
+    assert.equal(storage.map.get(APP_LOCALE_KEY), 'zh-Hans');
+    assert.equal(storage.map.get(VOICE_LANGUAGE_KEY), 'en');
+  });
+  test('LO4 a stored English choice stays English', async () => {
     const storage = memoryStorage();
     storage.map.set(APP_LOCALE_KEY, 'en');
-    storage.map.set(VOICE_LANGUAGE_KEY, 'zh'); // a separate speech choice stays separate
-    assert.equal(await loadAppLocale(storage, 'zh-CN'), 'en');
-    assert.equal(storage.map.get(VOICE_LANGUAGE_KEY), 'zh');
+    assert.equal(await loadAppLocale(storage), 'en');
   });
-  test('LO5 choosing a UI language persists it and sets the default speech language', async () => {
+  test('LO5 choosing a UI language persists it under the same key and never touches speech recognition', async () => {
     const storage = memoryStorage();
     await saveAppLocale(storage, 'zh-Hans');
     assert.equal(storage.map.get(APP_LOCALE_KEY), 'zh-Hans');
-    assert.equal(await loadVoiceLanguage(storage), 'zh');
+    assert.equal(storage.map.has(VOICE_LANGUAGE_KEY), false);
     await saveAppLocale(storage, 'en');
-    assert.equal(await loadVoiceLanguage(storage), 'en');
-    assert.equal(speechLanguageForLocale('zh-Hans'), 'zh');
-    assert.equal(speechLanguageForLocale('en'), 'en');
+    assert.equal(storage.map.get(APP_LOCALE_KEY), 'en');
+    assert.equal(storage.map.has(VOICE_LANGUAGE_KEY), false);
+    assert.equal(APP_LOCALE_KEY, 'dream-oasis:app-locale:v1', 'existing key kept');
   });
-  test('LO6 unreadable or corrupt storage falls back safely (device language, no throw)', async () => {
+  test('LO6 unreadable or corrupt storage falls back to English without throwing', async () => {
     const broken = { getItem: async () => { throw new Error('disk'); }, setItem: async () => { throw new Error('disk'); } };
-    assert.equal(await loadAppLocale(broken, 'zh-CN'), 'zh-Hans');
+    assert.equal(await loadAppLocale(broken), 'en');
     const corrupt = memoryStorage();
     corrupt.map.set(APP_LOCALE_KEY, 'klingon');
-    assert.equal(await loadAppLocale(corrupt, 'en-US'), 'en');
-    await saveAppLocale(broken, 'en');
+    assert.equal(await loadAppLocale(corrupt), 'en');
+    await saveAppLocale(broken, 'zh-Hans');
   });
-  test('LO7 the voice flow’s speech language follows the app language when none is stored', async () => {
-    const make = (storage, appLocale) => new VoiceFlow({
+  // Changed in the Milestone 3.2 final review: production recognition is no longer configurable at
+  // all (previously an explicit `recognitionLanguage` was honoured); a passed language is ignored.
+  test('LO7 UI language and speech recognition are independent: the voice flow always requests automatic detection', () => {
+    const make = (extra) => new VoiceFlow({
       setup: { check: async () => ({ kind: 'needs-download', reason: 'missing' }), snapshot: () => ({ kind: 'needs-download', reason: 'missing' }), subscribe: () => () => {} },
       manager: {}, engine: { isAvailable: () => true, isLoaded: () => false, loadedModelId: () => null, release: async () => {} },
-      store: { cleanup: () => 0 }, storage, whenMicrophoneFree: async () => true, modelId: 'small-q5_1', createSession: () => { throw new Error('unused'); },
-      defaultLanguage: () => speechLanguageForLocale(appLocale),
+      store: { cleanup: () => 0 }, whenMicrophoneFree: async () => true, modelId: 'small-q5_1', createSession: () => { throw new Error('unused'); },
+      ...extra,
     });
-    const fresh = make(memoryStorage(), 'zh-Hans');
-    assert.equal(fresh.snapshot().language, 'zh');
-    await fresh.open();
-    await waitFor(() => fresh.snapshot().view.step === 'setup', 'setup');
-    assert.equal(fresh.snapshot().language, 'zh');
-    const storage = memoryStorage();
-    storage.map.set(VOICE_LANGUAGE_KEY, 'en');
-    const stored = make(storage, 'zh-Hans');
-    await stored.open();
-    await waitFor(() => stored.snapshot().language === 'en', 'the stored speech language');
-    await fresh.dispose();
-    await stored.dispose();
+    assert.equal(make({}).snapshot().language, 'auto', 'production default');
+    assert.equal(make({ recognitionLanguage: 'zh', threads: 8 }).snapshot().language, 'auto', 'no caller can fix a language');
+    assert.equal(require('@/i18n/locale').speechLanguageForLocale, undefined, 'no UI-locale → speech mapping exists any more');
+  });
+  test('LO8 rapid switching: writes are ordered and the latest choice always wins (no stale overwrite)', async () => {
+    const order = [];
+    const gates = [];
+    const slow = {
+      setItem: (k, v) => new Promise((resolve) => { order.push(v); gates.push(() => { slow.value = v; resolve(); }); }),
+      value: null,
+    };
+    const persist = createLocalePersistence(slow);
+    persist.select('zh-Hans');
+    persist.select('en');
+    persist.select('zh-Hans');
+    persist.select('en');
+    const last = persist.select('zh-Hans');
+    await waitFor(() => gates.length === 1, 'the first write to start');
+    gates.shift()();
+    await waitFor(() => gates.length === 1 || order.length === 1, 'the next write (if any)');
+    while (gates.length) gates.shift()();
+    await last;
+    assert.equal(slow.value, 'zh-Hans');
+    assert.ok(order.length <= 2, `superseded selections are skipped (${order.join(',')})`);
+    assert.equal(order.at(-1), 'zh-Hans');
+  });
+  test('LO9 a write already in flight cannot land after a newer selection', async () => {
+    const writes = [];
+    let release;
+    const storage = { setItem: (k, v) => new Promise((resolve) => { writes.push(v); release = () => resolve(); }), };
+    const persist = createLocalePersistence(storage);
+    const first = persist.select('zh-Hans');
+    await waitFor(() => writes.length === 1, 'zh-Hans write in flight');
+    const second = persist.select('en');
+    assert.equal(writes.length, 1, 'the newer write waits for the one in flight');
+    release();
+    await first;
+    await waitFor(() => writes.length === 2, 'the newer write');
+    release();
+    await second;
+    assert.deepEqual(writes, ['zh-Hans', 'en']);
   });
 });
 

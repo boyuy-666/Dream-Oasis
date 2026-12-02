@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Modal, Pressable, StyleSheet, View } from 'react-native';
 
+import { useI18n } from '@/i18n/useI18n';
 import { colors, radius, spacing } from '@/theme';
 import {
   addMonths, compareMonths, currentMonth, DateKey, formatKeyWeekday, isFutureKey, isValidDateKey, monthOf, todayKey, yesterdayKey,
@@ -24,16 +25,18 @@ interface Props {
  * Draft-based: selecting a day only changes the draft; Confirm Date commits, Cancel / backdrop /
  * Android back discard the draft. Future days are disabled.
  */
-export function DreamDatePicker({ visible, value, onConfirm, onCancel, title = 'When did you dream?' }: Props) {
+export function DreamDatePicker({ visible, value, onConfirm, onCancel, title }: Props) {
+  const { t } = useI18n();
   return (
     <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={onCancel}>
       {/* Mounted only while open, so each opening starts a fresh draft from the committed value. */}
-      {visible ? <PickerBody value={value} onConfirm={onConfirm} onCancel={onCancel} title={title} /> : null}
+      {visible ? <PickerBody value={value} onConfirm={onConfirm} onCancel={onCancel} title={title ?? t.datePicker.title} /> : null}
     </Modal>
   );
 }
 
 function PickerBody({ value, onConfirm, onCancel, title }: Omit<Props, 'visible'> & { title: string }) {
+  const { t, locale } = useI18n();
   const now = new Date();
   const today = todayKey(now);
   const start = isValidDateKey(value) && !isFutureKey(value, now) ? value : yesterdayKey(now);
@@ -58,27 +61,27 @@ function PickerBody({ value, onConfirm, onCancel, title }: Omit<Props, 'visible'
 
   return (
     <View style={styles.backdrop}>
-      <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} accessibilityLabel="Cancel date selection" accessibilityRole="button" />
+      <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} accessibilityLabel={t.datePicker.cancelA11y} accessibilityRole="button" />
       <Animated.View
         accessibilityViewIsModal
         style={[styles.panel, { opacity: enter, transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] }]}
       >
         <View style={styles.copy}>
           <AppText variant="title" accessibilityRole="header">{title}</AppText>
-          <AppText variant="small" color={colors.textSecondary} accessibilityLiveRegion="polite">{formatKeyWeekday(draft)}</AppText>
+          <AppText variant="small" color={colors.textSecondary} accessibilityLiveRegion="polite">{formatKeyWeekday(draft, locale)}</AppText>
         </View>
 
         <MonthHeader month={month} onPrev={() => setMonth(addMonths(month, -1))} onNext={() => canNext && setMonth(addMonths(month, 1))} canNext={canNext} />
         <CalendarGrid month={month} selected={draft} today={today} onSelect={setDraft} />
 
         <View style={styles.shortcuts}>
-          <Chip label="Yesterday" marker={false} selected={draft === yesterday} onPress={() => jump(yesterday)} />
-          <Chip label="Today" marker={false} selected={draft === today} onPress={() => jump(today)} />
+          <Chip label={t.datePicker.yesterday} marker={false} selected={draft === yesterday} onPress={() => jump(yesterday)} />
+          <Chip label={t.datePicker.today} marker={false} selected={draft === today} onPress={() => jump(today)} />
         </View>
 
         <View style={styles.actions}>
-          <Button label="Confirm Date" onPress={() => onConfirm(isFutureKey(draft) ? todayKey() : draft)} />
-          <Button label="Cancel" variant="secondary" onPress={onCancel} />
+          <Button label={t.datePicker.confirm} onPress={() => onConfirm(isFutureKey(draft) ? todayKey() : draft)} />
+          <Button label={t.common.cancel} variant="secondary" onPress={onCancel} />
         </View>
       </Animated.View>
     </View>

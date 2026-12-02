@@ -127,6 +127,7 @@ function fakeDriver(o = {}) {
 function fakeEngine(o = {}) {
   const e = {
     log: [], loaded: null, busy: false, text: o.text ?? 'I was walking through a quiet garden.', hold: false, pending: [], failLoad: null, failTranscribe: null,
+    detected: o.detected ?? null,
     isAvailable: () => true,
     isLoaded: () => e.loaded !== null,
     loadedModelId: () => e.loaded,
@@ -152,7 +153,7 @@ function fakeEngine(o = {}) {
           e.busy = false;
           e.log.push(aborted ? 'native-aborted' : 'native-done');
           if (e.failTranscribe && !aborted) reject(e.failTranscribe);
-          else resolve({ text: aborted ? '' : e.text, language: options.language, segments: [], elapsedMs: 10, aborted });
+          else resolve({ text: aborted ? '' : e.text, language: e.detected ?? options.language, segments: [], elapsedMs: 10, aborted });
         };
       });
       e.pending.push(finish);

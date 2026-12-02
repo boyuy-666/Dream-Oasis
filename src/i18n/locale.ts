@@ -1,16 +1,14 @@
 /**
  * App UI locale: a lightweight, centralized preference (AsyncStorage, no extra dependencies).
  *
- * The UI locale and the speech-recognition language are separate concepts:
- * - `AppLocale` decides which language the interface is written in (English, Simplified Chinese).
- * - The speech language (`SpeechLanguage`, stored by `voice/preferences`) is what Whisper listens
- *   for. By default it follows the UI locale, and choosing a UI language updates it, but it is kept
- *   on its own so recognition can offer more languages later without new UI locales.
- *
- * Only the voice feature is localized so far; the rest of the app is still English.
+ * Product decisions (Milestone 3.2):
+ * - English is the default. The device / system language is never followed automatically and
+ *   there is no "System default" option; users choose under Profile › Language.
+ * - Supported UI locales: English and Simplified Chinese.
+ * - The UI locale is independent of speech recognition: Whisper detects the spoken language by
+ *   itself (see voice/flow/voiceFlow.ts), so changing the UI language never changes recognition.
  */
-import type { SpeechLanguage } from '@/voice/engine/types';
-import { KeyValueStorage, saveVoiceLanguage } from '@/voice/preferences';
+import type { KeyValueStorage } from '@/voice/preferences';
 
 export type AppLocale = 'en' | 'zh-Hans';
 
@@ -21,6 +19,7 @@ export const APP_LOCALES: readonly { id: AppLocale; nativeName: string }[] = [
 ];
 
 export const DEFAULT_APP_LOCALE: AppLocale = 'en';
+/** Unchanged since Milestone 3.1, so an existing valid choice is kept. */
 export const APP_LOCALE_KEY = 'dream-oasis:app-locale:v1';
 
 export function parseAppLocale(value: string | null | undefined): AppLocale | null {
@@ -28,52 +27,48 @@ export function parseAppLocale(value: string | null | undefined): AppLocale | nu
 }
 
 /**
- * Best match for a device language tag (BCP 47, e.g. `zh-Hans-CN`, `zh-CN`, `en-GB`). Any Chinese
- * tag maps to Simplified Chinese for now (the only Chinese UI locale); everything else to English.
+ * Reads the stored UI locale. Missing, invalid or unreadable values give English; nothing is
+ * written here (the device language is not consulted).
  */
-export function localeFromTag(tag: string | null | undefined): AppLocale {
-  const t = (tag ?? '').toLowerCase();
-  if (t === 'zh' || t.startsWith('zh-') || t.startsWith('zh_')) return 'zh-Hans';
-  return DEFAULT_APP_LOCALE;
-}
-
-/** The device's language as reported by Intl (Hermes); English when unavailable. */
-export function deviceLanguageTag(): string | null {
+export async function loadAppLocale(storage: Pick<KeyValueStorage, 'getItem'>): Promise<AppLocale> {
   try {
-    return Intl.DateTimeFormat().resolvedOptions().locale ?? null;
+    return parseAppLocale(await storage.getItem(APP_LOCALE_KEY)) ?? DEFAULT_APP_LOCALE;
   } catch {
-    return null;
+    return DEFAULT_APP_LOCALE;
   }
 }
 
-/** Default speech-recognition language for a UI locale. */
-export function speechLanguageForLocale(locale: AppLocale): SpeechLanguage {
-  return locale === 'zh-Hans' ? 'zh' : 'en';
-}
-
-/**
- * Reads the stored UI locale. When none is stored yet (first launch of this version), the
- * device language is used and saved, and the speech language is initialized to follow it.
- */
-export async function loadAppLocale(storage: KeyValueStorage, deviceTag: string | null): Promise<AppLocale> {
-  let stored: AppLocale | null = null;
-  try {
-    stored = parseAppLocale(await storage.getItem(APP_LOCALE_KEY));
-  } catch {
-    return localeFromTag(deviceTag);
-  }
-  if (stored) return stored;
-  const initial = localeFromTag(deviceTag);
-  await saveAppLocale(storage, initial);
-  return initial;
-}
-
-/** Saves the UI locale and makes speech recognition follow it. Best effort. */
-export async function saveAppLocale(storage: KeyValueStorage, locale: AppLocale): Promise<void> {
+/** Saves the UI locale (best effort; a failed write only means the choice is not remembered). */
+export async function saveAppLocale(storage: Pick<KeyValueStorage, 'setItem'>, locale: AppLocale): Promise<void> {
   try {
     await storage.setItem(APP_LOCALE_KEY, locale);
   } catch {
-    // Not critical: the choice applies for this session.
+    // Not critical: the choice still applies for this session.
   }
-  await saveVoiceLanguage(storage, speechLanguageForLocale(locale));
+}
+
+/**
+ * Ordered, latest-wins persistence for rapid switching: writes run one at a time, and a write
+ * whose value has been superseded before it starts is skipped, so an older selection can never
+ * land after a newer one. `flush()` resolves when the latest selection has been written.
+ */
+export function createLocalePersistence(storage: Pick<KeyValueStorage, 'setItem'>) {
+  let latest: AppLocale | null = null;
+  let written: AppLocale | null = null;
+  let chain: Promise<void> = Promise.resolve();
+  return {
+    select(locale: AppLocale): Promise<void> {
+      latest = locale;
+      chain = chain.then(async () => {
+        const target = latest;
+        if (target === null || target === written) return;
+        await saveAppLocale(storage, target);
+        written = target;
+      });
+      return chain;
+    },
+    flush(): Promise<void> {
+      return chain;
+    },
+  };
 }

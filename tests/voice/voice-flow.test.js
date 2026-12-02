@@ -108,7 +108,8 @@ describe('record then transcribe', () => {
     assert.equal(v.text, 'I was walking through a quiet garden.');
     assert.equal(v.rawText, 'I was walking through a quiet garden.');
     assert.ok(w.engine.log.some((l) => l === `load small-q5_1 gpu=true file:///cache/voice-models/${small.fileName}`));
-    assert.ok(w.engine.log.some((l) => /^transcribe file:\/\/\/cache\/voice-recordings\/rec-\d{13}-[a-z0-9]{8}\.wav en threads=2$/.test(l)));
+    // Milestone 3.2: Whisper detects the spoken language ('auto'); it is never fixed to English.
+    assert.ok(w.engine.log.some((l) => /^transcribe file:\/\/\/cache\/voice-recordings\/rec-\d{13}-[a-z0-9]{8}\.wav auto threads=2$/.test(l)));
     assert.deepEqual(w.steps.slice(0, 2), ['starting', 'recording']);
     assert.ok(w.steps.includes('transcribing:loading') && w.steps.includes('transcribing:transcribing'));
     assert.equal(w.driver.live, 0, 'microphone released before transcription');
@@ -291,35 +292,39 @@ describe('review and confirmation', () => {
 });
 
 describe('language preference', () => {
-  test('VF18 remembered language is used; changing it is saved and used by the next transcription', async () => {
-    const w = await world({ language: 'zh' });
+  // Milestone 3.2 changed the requirement: no stored speech language and no UI language reach
+  // Whisper any more; every transcription requests automatic detection, and the detected
+  // language is kept on the review state for diagnostics.
+  test('VF18 every transcription requests automatic language detection; a legacy stored language is ignored', async () => {
+    const w = await world({ language: 'zh', engine: { detected: 'zh' } }); // 'zh' left over in the old speech-language key
     await w.flow.open();
     await until(w, 'recording');
     await flush();
-    assert.equal(w.flow.snapshot().language, 'zh');
+    assert.equal(w.flow.snapshot().language, 'auto');
     await speak(w);
-    await until(w, 'review');
-    assert.ok(w.engine.log.some((l) => / zh threads=2$/.test(l)));
-    w.flow.setLanguage('en');
-    assert.equal(w.storage.map.get(VOICE_LANGUAGE_KEY), 'en');
+    const v = await until(w, 'review');
+    assert.equal(v.detectedLanguage, 'zh');
+    assert.ok(w.engine.log.some((l) => / auto threads=2$/.test(l)));
     w.flow.retry();
     await until(w, 'transcribing');
     await until(w, 'review');
-    assert.ok(w.engine.log.filter((l) => l.startsWith('transcribe')).at(-1).includes(' en threads=2'));
+    assert.ok(w.engine.log.filter((l) => l.startsWith('transcribe')).every((l) => l.endsWith(' auto threads=2')));
+    assert.equal(w.storage.map.get(VOICE_LANGUAGE_KEY), 'zh', 'the legacy key is neither read nor rewritten');
     await done(w);
   });
-  test('VF19 language cannot change mid-transcription', async () => {
-    const w = await world();
+  test('VF19 the flow offers no language control; recognition stays automatic across retries', async () => {
+    const w = await world({ engine: { detected: 'en' } });
+    assert.equal(typeof w.flow.setLanguage, 'undefined');
     w.engine.hold = true;
     await w.flow.open();
     await speak(w);
     await until(w, 'transcribing');
-    w.flow.setLanguage('zh');
-    assert.equal(w.flow.snapshot().language, 'en');
+    assert.equal(w.flow.snapshot().language, 'auto');
     w.engine.hold = false;
     await nativeJobs(w);
     w.engine.pending[0](false);
-    await until(w, 'review');
+    const v = await until(w, 'review');
+    assert.equal(v.detectedLanguage, 'en');
     await done(w);
   });
 });

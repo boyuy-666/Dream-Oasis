@@ -86,7 +86,10 @@ export class WhisperEngine implements SpeechEngine {
     const started = now();
     let job: ReturnType<WhisperContext['transcribe']>;
     try {
-      job = ctx.transcribe(audioUri, threads ? { language, maxThreads: threads } : { language });
+      // whisper.rn 0.7.4 keeps whisper.cpp's default language "en" when `language` is omitted, so
+      // 'auto' must be passed explicitly to detect the spoken language. `translate: false` keeps
+      // the transcript in the spoken language (never translated to English).
+      job = ctx.transcribe(audioUri, threads ? { language, translate: false, maxThreads: threads } : { language, translate: false });
     } catch (e) {
       this.busy = false;
       throw toVoiceError(e, 'transcription-failed');

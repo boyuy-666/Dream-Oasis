@@ -1,7 +1,9 @@
 import { hashString, Motif, MOTIFS } from '@/art/botanical';
 import { Dream, DreamDetails, Rarity } from '@/data/types';
+import { elementLabel, generatedTitleLabel, moodLabelFor, reflectionLabel, symbolLabel } from '@/i18n/domain';
+import type { AppLocale } from '@/i18n/locale';
 import { DateKey, effectiveDreamDate } from '@/utils/dreamDates';
-import { effectiveMoods, moodLabel } from '@/utils/moodSelection';
+import { effectiveMoods } from '@/utils/moodSelection';
 
 /**
  * Presentation model for Night Garden cards. Everything here is derived from the
@@ -10,6 +12,7 @@ import { effectiveMoods, moodLabel } from '@/utils/moodSelection';
 export interface DreamView {
   id: string;
   no: number;
+  /** Display title: the user's own title as saved, else the generated card title (translated if it is a known template). */
   title: string;
   motif: Motif;
   rarity: Rarity;
@@ -18,8 +21,12 @@ export interface DreamView {
   emotion: string;
   /** All selected emotion labels in order; the first is the primary. */
   emotions: string[];
+  /** Reflection in the UI language when it is generateCard's template; otherwise exactly as stored. */
   reflection: string;
+  /** Symbol labels for display (built-in symbols translated). */
   symbols: string[];
+  /** Stored symbol values (for comparisons; never shown). */
+  symbolKeys: string[];
   text: string;
   createdAt: string;
   /** Effective calendar day of the dream (stored dreamDate, else local day of createdAt). */
@@ -48,21 +55,27 @@ export function motifFor(d: Dream): Motif {
   return hit ? hit[1] : MOTIFS[hashString(d.id) % (MOTIFS.length - 1)];
 }
 
-export function toDreamView(d: Dream, no: number): DreamView {
+/**
+ * Display model for one dream in a UI locale (English by default). Stored values are only read:
+ * user-authored text is passed through unchanged; template values are translated for display.
+ */
+export function toDreamView(d: Dream, no: number, locale: AppLocale = 'en'): DreamView {
   const known = effectiveMoods(d);
+  const label = (m: string) => moodLabelFor(m, locale);
   // Unreadable emotion data still shows its own stored value (or "Unknown"), never another mood.
-  const emotions = known.length ? known.map(moodLabel) : [moodLabel(typeof d.mood === 'string' ? d.mood : '')];
+  const emotions = known.length ? known.map(label) : [label(typeof d.mood === 'string' ? d.mood : '')];
   return {
     id: d.id,
     no,
-    title: d.title || d.card.title,
+    title: d.title || generatedTitleLabel(d.card.title, locale),
     motif: motifFor(d),
     rarity: d.card.rarity,
-    element: d.card.element,
+    element: elementLabel(d.card.element, locale),
     emotion: emotions[0],
     emotions,
-    reflection: d.card.interpretation,
-    symbols: d.card.symbols,
+    reflection: reflectionLabel(d.card.interpretation, locale),
+    symbols: d.card.symbols.map((s) => symbolLabel(s, locale)),
+    symbolKeys: d.card.symbols,
     text: d.text,
     createdAt: d.createdAt,
     dreamDate: effectiveDreamDate(d),
@@ -71,10 +84,10 @@ export function toDreamView(d: Dream, no: number): DreamView {
 }
 
 /** Views for all dreams; card numbers follow recording order (oldest = Nº 001). */
-export function toDreamViews(dreams: Dream[]): DreamView[] {
+export function toDreamViews(dreams: Dream[], locale: AppLocale = 'en'): DreamView[] {
   const order = [...dreams].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const no = new Map(order.map((d, i) => [d.id, i + 1]));
-  return dreams.map((d) => toDreamView(d, no.get(d.id) ?? 0));
+  return dreams.map((d) => toDreamView(d, no.get(d.id) ?? 0, locale));
 }
 
 export const padNo = (n: number) => String(n).padStart(3, '0');

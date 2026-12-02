@@ -7,9 +7,10 @@ import {
 import { InstrumentSerif_400Regular, InstrumentSerif_400Regular_Italic, useFonts } from '@expo-google-fonts/instrument-serif';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { loadLocale } from '@/i18n/localeStore';
 import { DreamsProvider, useDreams } from '@/store/DreamsContext';
 import { colors } from '@/theme';
 
@@ -25,7 +26,14 @@ function Shell() {
     InstrumentSans_700Bold,
   });
   const { ready } = useDreams();
-  const done = (fontsLoaded || !!fontError) && ready;
+  // The saved language is read before the splash hides, so the first frame is already in it.
+  const [localeReady, setLocaleReady] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    loadLocale().finally(() => { if (alive) setLocaleReady(true); });
+    return () => { alive = false; };
+  }, []);
+  const done = (fontsLoaded || !!fontError) && ready && localeReady;
 
   useEffect(() => {
     if (done) SplashScreen.hideAsync().catch(() => {});

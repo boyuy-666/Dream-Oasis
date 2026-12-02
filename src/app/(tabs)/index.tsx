@@ -5,16 +5,20 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { BRAND_EMBLEM, renderCtaArt, renderHomeDecor } from '@/art/botanical';
 import { CardBack } from '@/components/card';
 import { AppText, Art, Button, DreamRow, GlassCard, StatTile, Screen } from '@/components/ui';
+import { firstSentence } from '@/i18n/domain';
+import { useI18n } from '@/i18n/useI18n';
 import { useDreams } from '@/store/DreamsContext';
 import { colors, fonts, radius, spacing } from '@/theme';
-import { fmtRelative, fmtTime, fmtWeekday, greeting } from '@/utils/dates';
+import { hasCJK } from '@/theme/cjk';
+import { fmtRelative, fmtTime, fmtWeekday, greetingKey } from '@/utils/dates';
 import { toDreamViews } from '@/utils/dreamView';
 import { dreamStats } from '@/utils/stats';
 
 export default function HomeScreen() {
   const router = useRouter();
   const { dreams } = useDreams();
-  const views = useMemo(() => toDreamViews(dreams), [dreams]);
+  const { t, locale } = useI18n();
+  const views = useMemo(() => toDreamViews(dreams, locale), [dreams, locale]);
   const recent = useMemo(() => [...views].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 3), [views]);
   const stats = dreamStats(dreams);
   const latest = recent[0];
@@ -27,80 +31,78 @@ export default function HomeScreen() {
       <View style={styles.top}>
         <View style={styles.brand}>
           <Art xml={BRAND_EMBLEM} width={26} height={26} />
-          <AppText style={styles.brandText}>Dream Oasis</AppText>
+          <AppText style={styles.brandText}>{t.home.brand}</AppText>
         </View>
-        <Pressable style={styles.avatar} onPress={() => router.push('/profile')} accessibilityRole="button" accessibilityLabel="Profile" hitSlop={6}>
+        <Pressable style={styles.avatar} onPress={() => router.push('/profile')} accessibilityRole="button" accessibilityLabel={t.home.profileA11y} hitSlop={6}>
           <AppText style={styles.avatarText}>D</AppText>
         </Pressable>
       </View>
 
       <View style={styles.hero}>
-        <AppText variant="label" color={colors.textSecondary}>{fmtWeekday(new Date())}</AppText>
+        <AppText variant="label" color={colors.textSecondary}>{fmtWeekday(new Date(), locale)}</AppText>
         <AppText variant="hero">
-          {greeting()},{'\n'}
-          <AppText variant="hero" color={colors.nightBloom} style={{ fontFamily: fonts.displayItalic }}>dreamer</AppText>
+          {t.home[greetingKey()]}{locale === 'zh-Hans' ? '，' : ','}{'\n'}
+          <AppText variant="hero" color={colors.nightBloom} style={{ fontFamily: fonts.displayItalic }}>{t.home.dreamer}</AppText>
         </AppText>
-        <AppText color={colors.textSecondary} style={styles.lede}>
-          The garden grew quietly while you slept. Write down what you remember while it is still close.
-        </AppText>
+        <AppText color={colors.textSecondary} style={styles.lede}>{t.home.lede}</AppText>
       </View>
 
       {latest && (
-        <Pressable onPress={() => router.push(`/reveal/${latest.id}`)} style={({ pressed }) => [styles.latest, pressed && { opacity: 0.9 }]} accessibilityRole="button" accessibilityLabel={`Latest bloom, ${latest.title}. Reveal again`}>
+        <Pressable onPress={() => router.push(`/reveal/${latest.id}`)} style={({ pressed }) => [styles.latest, pressed && { opacity: 0.9 }]} accessibilityRole="button" accessibilityLabel={t.home.latestA11y(latest.title)}>
           <CardBack width={54} breathe={false} />
           <View style={styles.latestBody}>
-            <AppText variant="label" color={colors.glow}>Latest bloom</AppText>
+            <AppText variant="label" color={colors.glow}>{t.home.latestBloom}</AppText>
             <AppText style={styles.latestTitle} numberOfLines={1}>{latest.title}</AppText>
             <AppText variant="caption" color={colors.textSecondary}>
-              Recorded {fmtRelative(latest.createdAt).toLowerCase()} at {fmtTime(latest.createdAt)}
+              {t.home.recordedAt(fmtRelative(latest.createdAt, new Date(), locale), fmtTime(latest.createdAt, locale))}
             </AppText>
           </View>
-          <View style={styles.pill}><AppText variant="small" color={colors.glow} style={{ fontFamily: fonts.bodySemibold }}>Reveal</AppText></View>
+          <View style={styles.pill}><AppText variant="small" color={colors.glow} style={{ fontFamily: fonts.bodySemibold }}>{t.home.reveal}</AppText></View>
         </Pressable>
       )}
 
       <View style={styles.cta}>
         <View pointerEvents="none" style={styles.ctaArt}><Art xml={ctaXml} /></View>
         <View style={styles.ctaCopy}>
-          <AppText variant="label" color={colors.textSecondary}>Before it fades</AppText>
-          <AppText style={styles.ctaTitle}>What did the night leave behind?</AppText>
-          <AppText variant="small" color={colors.textSecondary}>Most dreams fade within minutes of waking. A few lines are enough.</AppText>
+          <AppText variant="label" color={colors.textSecondary}>{t.home.beforeItFades}</AppText>
+          <AppText style={styles.ctaTitle}>{t.home.ctaTitle}</AppText>
+          <AppText variant="small" color={colors.textSecondary}>{t.home.ctaBody}</AppText>
         </View>
-        <Button label="Record a dream" icon="pen" onPress={() => router.push('/record')} />
+        <Button label={t.home.recordDream} icon="pen" onPress={() => router.push('/record')} />
         <Pressable onPress={() => router.push({ pathname: '/record', params: { mode: 'detailed' } })} style={styles.alt} hitSlop={6} accessibilityRole="button">
-          <AppText variant="small" color={colors.textSecondary}>or write a <AppText variant="small" color={colors.textSecondary} style={styles.underline}>detailed entry</AppText></AppText>
+          <AppText variant="small" color={colors.textSecondary}>{t.home.orWrite}<AppText variant="small" color={colors.textSecondary} style={styles.underline}>{t.home.detailedEntry}</AppText></AppText>
         </Pressable>
       </View>
 
       <View style={styles.section}>
-        <AppText variant="label" color={colors.textSecondary}>Your garden</AppText>
+        <AppText variant="label" color={colors.textSecondary}>{t.home.yourGarden}</AppText>
         <View style={styles.stats}>
-          <StatTile value={stats.total} label="Dreams" sub={`${stats.thisWeek} this week`} />
-          <StatTile value={stats.streak} label="Night streak" spark={stats.week} />
-          <StatTile value={stats.rarePlus} label="Rare+ cards" sub={stats.legendary ? `${stats.legendary} legendary` : `${stats.epic} epic`} />
+          <StatTile value={stats.total} label={t.stats.dreams} sub={t.stats.thisWeek(stats.thisWeek)} />
+          <StatTile value={stats.streak} label={t.stats.nightStreak} spark={stats.week} />
+          <StatTile value={stats.rarePlus} label={t.stats.rarePlus} sub={stats.legendary ? t.stats.legendaryCount(stats.legendary) : t.stats.epicCount(stats.epic)} />
         </View>
       </View>
 
       <View style={styles.section}>
         <View style={styles.sectionHead}>
-          <AppText variant="heading">Recent dreams</AppText>
+          <AppText variant="heading">{t.home.recentDreams}</AppText>
           {views.length > 0 && (
             <Pressable onPress={() => router.push('/collection')} hitSlop={10} accessibilityRole="link">
-              <AppText variant="small" color={colors.textSecondary} style={styles.underline}>See all</AppText>
+              <AppText variant="small" color={colors.textSecondary} style={styles.underline}>{t.home.seeAll}</AppText>
             </Pressable>
           )}
         </View>
         {recent.length ? (
           <View>{recent.map((v, i) => <DreamRow key={v.id} dream={v} first={i === 0} onPress={() => router.push(`/reveal/${v.id}`)} />)}</View>
         ) : (
-          <GlassCard><AppText color={colors.textSecondary}>No dreams yet. Your first card is a few sentences away.</AppText></GlassCard>
+          <GlassCard><AppText color={colors.textSecondary}>{t.home.empty}</AppText></GlassCard>
         )}
       </View>
 
       {quote && (
         <View style={styles.quote}>
-          <AppText variant="label" color={colors.textSecondary}>From your garden · {quote.title}</AppText>
-          <AppText style={styles.quoteText}>“{quote.reflection.split('. ')[0].replace(/\.$/, '')}.”</AppText>
+          <AppText variant="label" color={colors.textSecondary} numberOfLines={2}>{t.home.fromYourGarden(quote.title)}</AppText>
+          <AppText style={styles.quoteText} cjkRole="paragraph">“{firstSentence(quote.reflection)}{hasCJK(quote.reflection) ? '。' : '.'}”</AppText>
         </View>
       )}
     </Screen>

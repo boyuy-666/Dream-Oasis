@@ -8,6 +8,8 @@ import { renderAura } from '@/art/botanical';
 import { CardBack, CardFlip, DreamCard } from '@/components/card';
 import { AppText, Art, Button, Icon } from '@/components/ui';
 import { Rarity } from '@/data/types';
+import { rarityLabel } from '@/i18n/domain';
+import { useI18n } from '@/i18n/useI18n';
 import { useDreams } from '@/store/DreamsContext';
 import { colors, spacing } from '@/theme';
 import { fmtRelative, fmtTime } from '@/utils/dates';
@@ -15,7 +17,6 @@ import { padNo, toDreamViews } from '@/utils/dreamView';
 
 type Phase = 'idle' | 'charging' | 'flipping' | 'revealed';
 const CARD_W = 268;
-const COPY: Record<Rarity, string> = { common: 'A quiet bloom', rare: 'A rare bloom', epic: 'An epic bloom', legendary: 'A legendary bloom' };
 const AURA: Record<Rarity, [string, number]> = { common: [colors.glow, 0.16], rare: [colors.glow, 0.18], epic: [colors.nightBloom, 0.22], legendary: [colors.glow, 0.32] };
 const BURST: Record<Rarity, number> = { common: 10, rare: 16, epic: 22, legendary: 34 };
 
@@ -44,7 +45,8 @@ export default function RevealScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { dreams } = useDreams();
-  const dream = useMemo(() => toDreamViews(dreams).find((d) => d.id === id), [dreams, id]);
+  const { t, locale } = useI18n();
+  const dream = useMemo(() => toDreamViews(dreams, locale).find((d) => d.id === id), [dreams, id, locale]);
 
   const [phase, setPhase] = useState<Phase>('idle');
   const [sparks, setSparks] = useState<Spark[]>([]);
@@ -78,8 +80,8 @@ export default function RevealScreen() {
   if (!dream) {
     return (
       <View style={[styles.root, styles.center, { paddingTop: insets.top }]}>
-        <AppText variant="title" center>Dream not found</AppText>
-        <Button label="Back to the garden" variant="secondary" onPress={() => router.replace('/')} />
+        <AppText variant="title" center>{t.reveal.notFound}</AppText>
+        <Button label={t.reveal.backToGarden} variant="secondary" onPress={() => router.replace('/')} />
       </View>
     );
   }
@@ -122,19 +124,19 @@ export default function RevealScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top + 6, paddingBottom: Math.max(insets.bottom, 20) }]}>
       <View style={styles.bar}>
-        <Pressable onPress={close} style={styles.close} accessibilityRole="button" accessibilityLabel="Close" hitSlop={6}>
+        <Pressable onPress={close} style={styles.close} accessibilityRole="button" accessibilityLabel={t.common.close} hitSlop={6}>
           <Icon name="close" size={20} color={colors.text} />
         </Pressable>
         <AppText variant="label" color={colors.textSecondary} numberOfLines={1} style={{ flexShrink: 1 }}>
-          {revealed ? `Nº ${padNo(dream.no)} · added to your garden` : 'New card'}
+          {revealed ? t.reveal.added(padNo(dream.no)) : t.reveal.newCard}
         </AppText>
         <View style={{ width: 44 }} />
       </View>
 
       <View style={styles.copy} accessibilityLiveRegion="polite">
-        <AppText variant="title" center>{revealed ? COPY[dream.rarity] : 'A dream has taken root'}</AppText>
-        <AppText variant="caption" color={colors.textSecondary} center>
-          {revealed ? `${dream.element} · ${dream.emotion}` : `${dream.title} · recorded ${fmtRelative(dream.createdAt).toLowerCase()} at ${fmtTime(dream.createdAt)}`}
+        <AppText variant="title" center>{revealed ? t.reveal[dream.rarity] : t.reveal.takenRoot}</AppText>
+        <AppText variant="caption" color={colors.textSecondary} center numberOfLines={2}>
+          {revealed ? `${dream.element} · ${dream.emotion}` : t.reveal.recordedAt(dream.title, fmtRelative(dream.createdAt, new Date(), locale), fmtTime(dream.createdAt, locale))}
         </AppText>
       </View>
 
@@ -148,7 +150,7 @@ export default function RevealScreen() {
         <Animated.View pointerEvents="none" style={[styles.flash, { opacity: flash, transform: [{ scale: flash.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1.3] }) }] }]}>
           <Art xml={flashXml} />
         </Animated.View>
-        <Pressable onPress={reveal} disabled={phase !== 'idle'} accessibilityRole="button" accessibilityLabel={revealed ? `${dream.title}, ${dream.rarity} card` : 'Reveal card'}>
+        <Pressable onPress={reveal} disabled={phase !== 'idle'} accessibilityRole="button" accessibilityLabel={revealed ? t.card.rowA11y(dream.title, rarityLabel(dream.rarity, locale)) : t.reveal.revealA11y}>
           <Animated.View style={{ transform: [
             { translateY: float.interpolate({ inputRange: [0, 1], outputRange: [0, -8] }) },
             { rotate: float.interpolate({ inputRange: [0, 1], outputRange: ['-0.6deg', '0.6deg'] }) },
@@ -162,13 +164,13 @@ export default function RevealScreen() {
 
       {revealed ? (
         <View style={styles.actions}>
-          <Button label="See it in your collection" onPress={() => router.replace({ pathname: '/collection', params: { highlight: dream.id } })} />
-          <Button label="Back to the garden" variant="secondary" onPress={() => router.replace('/')} />
+          <Button label={t.reveal.seeInCollection} onPress={() => router.replace({ pathname: '/collection', params: { highlight: dream.id } })} />
+          <Button label={t.reveal.backToGarden} variant="secondary" onPress={() => router.replace('/')} />
         </View>
       ) : (
         <View style={[styles.hint, phase !== 'idle' && { opacity: 0 }]}>
           <Icon name="tap" size={18} color={colors.glow} />
-          <AppText variant="small" color={colors.textSecondary}>Tap the card to reveal it</AppText>
+          <AppText variant="small" color={colors.textSecondary}>{t.reveal.tapToReveal}</AppText>
         </View>
       )}
     </View>
