@@ -21,6 +21,9 @@ interface Props {
   error?: string | null;
 }
 
+/** Chinese label size of the emotion chips and More / Show fewer, matching the Symbols/Tags chips (12.5 pt). */
+export const MOOD_CJK_SIZE = 12.5;
+
 /**
  * Multi-select emotion picker (up to 3). Selection order is kept; the first is the primary.
  * The form may be empty while choosing; saving requires 1–3 (checked by the screen and store).
@@ -55,7 +58,7 @@ export function MoodSelector({ value, onChange, label, error }: Props) {
     const selected = index >= 0;
     const role = index === 0 ? t.moods.primaryRole : selected ? t.moods.nthRole(index + 1) : '';
     const name = moodLabel(m.key);
-    return <Chip key={m.key} label={name} selected={selected} onPress={() => press(m.key)} accessibilityLabel={`${name}${role}`} />;
+    return <Chip key={m.key} label={name} selected={selected} onPress={() => press(m.key)} accessibilityLabel={`${name}${role}`} cjkSize={MOOD_CJK_SIZE} />;
   };
 
   return (
@@ -91,7 +94,7 @@ export function MoodSelector({ value, onChange, label, error }: Props) {
           accessibilityLabel={expanded ? t.moods.showFewerA11y : t.moods.moreA11y(hiddenSelected)}
         >
           <Icon name={expanded ? 'close' : 'plus'} size={14} color={colors.textSecondary} />
-          <AppText variant="small" color={colors.textSecondary}>
+          <AppText variant="small" color={colors.textSecondary} cjkSize={MOOD_CJK_SIZE}>
             {expanded ? t.moods.fewer : hiddenSelected ? t.moods.moreSelected(hiddenSelected) : t.moods.more}
           </AppText>
         </Pressable>

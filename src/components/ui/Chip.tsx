@@ -17,10 +17,12 @@ interface Props {
   marker?: boolean;
   /** Overrides the spoken label (defaults to the visible label). */
   accessibilityLabel?: string;
+  /** Chinese label size override (e.g. 12.5 pt for emotion chips); Latin labels are unaffected. */
+  cjkSize?: number;
 }
 
 /** Emotion, tag and filter chip. Selected = moth-paper fill (glow stays reserved for actions). */
-export function Chip({ label, selected, onPress, count, size = 'md', marker = true, accessibilityLabel }: Props) {
+export function Chip({ label, selected, onPress, count, size = 'md', marker = true, accessibilityLabel, cjkSize }: Props) {
   const fg = selected ? colors.mossNight : colors.textSecondary;
   // Chinese labels (2–4 glyphs) read larger than Instrument Sans: slightly smaller text and padding.
   const cjk = cjkDominantScript(label) !== null;
@@ -35,7 +37,7 @@ export function Chip({ label, selected, onPress, count, size = 'md', marker = tr
       style={({ pressed }) => [styles.chip, size === 'tag' && styles.tag, cjk && (size === 'tag' ? styles.tagCjk : styles.chipCjk), selected && styles.selected, pressed && { opacity: 0.8 }]}
     >
       {marker && (selected ? <Icon name="check" size={14} color={fg} weight={2.2} /> : <View style={[styles.dot, { backgroundColor: fg }]} />)}
-      <AppText variant={size === 'tag' ? 'caption' : 'small'} color={fg} style={selected && styles.bold} cjkSize={cjk ? (size === 'tag' ? 12.5 : 13.5) : undefined}>{label}</AppText>
+      <AppText variant={size === 'tag' ? 'caption' : 'small'} color={fg} style={selected && styles.bold} cjkSize={cjk ? cjkSize ?? (size === 'tag' ? 12.5 : 13.5) : undefined}>{label}</AppText>
       {count !== undefined && <AppText variant="small" color={fg} style={{ opacity: 0.7 }}>{count}</AppText>}
     </Pressable>
   );

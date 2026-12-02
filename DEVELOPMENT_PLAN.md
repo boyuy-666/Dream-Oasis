@@ -375,6 +375,8 @@ Device-driven corrections (after the owner's iPhone screenshots; the 30 pt Regul
   46 pt (was 50; ≥ 44 pt touch targets); the panel scrolls if it cannot fit (small screens,
   large text). English picker and the Dream Calendar unchanged.
 - Tests: 351 (345 + 6: input typography source, break hints, CTA geometry, Record, date picker).
+- Device retest follow-up: Chinese emotion chips and More / Show fewer at 12.5 pt, matching the
+  Symbols/Tags chips (Quick, Detailed, Edit; Collection filters unchanged). Tests: 352.
 
 Next: visual retest of Milestone 3.2.1 · Voice Lab archive/removal (separate cleanup
 commit after device acceptance) · long recordings (towards 10 minutes) · unconfirmed transcript

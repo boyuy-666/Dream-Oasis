@@ -721,3 +721,31 @@ describe('Milestone 3.2.1 device corrections', () => {
   });
 });
 
+describe('Mood chip label size', () => {
+  const read = (...p) => fs.readFileSync(repo(...p), 'utf8');
+  test('MC1 Chinese emotion chips and More / Show fewer match the 12.5 pt Symbols/Tags chips; Collection filters unchanged', () => {
+    const mood = read('src', 'components', 'ui', 'MoodSelector.tsx');
+    const chip = read('src', 'components', 'ui', 'Chip.tsx');
+    assert.match(mood, /export const MOOD_CJK_SIZE = 12\.5;/);
+    assert.match(mood, /<Chip key=\{m\.key\}.*cjkSize=\{MOOD_CJK_SIZE\} \/>/, 'emotion chips: 13.5 → 12.5 pt');
+    assert.match(mood, /<AppText variant="small" color=\{colors\.textSecondary\} cjkSize=\{MOOD_CJK_SIZE\}>\s*\{expanded \? t\.moods\.fewer/, 'More / Show fewer: 14 → 12.5 pt');
+    // The override applies to CJK labels only, after the defaults that other chips keep.
+    assert.match(chip, /cjkSize=\{cjk \? cjkSize \?\? \(size === 'tag' \? 12\.5 : 13\.5\) : undefined\}/, 'tags 12.5, filters 13.5; Latin labels untouched');
+    assert.match(chip, /chip: \{[^}]*minHeight: 38, paddingHorizontal: 14/, 'chip height and padding unchanged');
+    assert.match(chip, /chipCjk: \{ paddingHorizontal: 12, gap: 5 \}/);
+    assert.match(mood, /more: \{[^}]*minHeight: 38, paddingHorizontal: 14/, 'More button height and padding unchanged');
+    // Same component in Quick Record, Detailed Record and Edit; Collection filters and tag chips have no override.
+    assert.match(read('src', 'app', '(tabs)', 'record.tsx'), /<MoodSelector/);
+    assert.match(read('src', 'app', 'edit', '[id].tsx'), /<MoodSelector/);
+    const collection = read('src', 'app', '(tabs)', 'collection.tsx');
+    const chipLines = (src) => src.split('\n').filter((l) => l.includes('<Chip '));
+    assert.equal(chipLines(collection).length, 1, 'the rarity filter chips');
+    for (const l of chipLines(collection)) assert.ok(!l.includes('cjkSize'), 'Collection filters keep 13.5 pt');
+    const recordChips = chipLines(read('src', 'app', '(tabs)', 'record.tsx'));
+    assert.ok(recordChips.some((l) => l.includes('size="tag"')));
+    for (const l of recordChips) assert.ok(!l.includes('cjkSize'), 'Symbols/Tags keep their own 12.5 pt');
+    assert.equal(cjkTextStyle(type.small, undefined, 'zh', 12.5).fontSize, 12.5);
+    assert.equal(cjkTextStyle(type.small, undefined, 'zh', 12.5).fontWeight, '400', 'weight unchanged (Regular; Semibold only when selected)');
+  });
+});
+
