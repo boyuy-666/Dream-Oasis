@@ -65,7 +65,9 @@ export default function HomeScreen() {
         <View pointerEvents="none" style={styles.ctaArt}><Art xml={ctaXml} /></View>
         <View style={styles.ctaCopy}>
           <AppText variant="label" color={colors.textSecondary}>{t.home.beforeItFades}</AppText>
-          <AppText style={styles.ctaTitle}>{t.home.ctaTitle}</AppText>
+          {/* Chinese: 21 pt keeps the 10-glyph question on one line inside the 220 pt column, clear of the artwork;
+              Medium like the other section headings of that size. */}
+          <AppText style={styles.ctaTitle} cjkSize={21} cjkWeight="500">{t.home.ctaTitle}</AppText>
           <AppText variant="small" color={colors.textSecondary}>{t.home.ctaBody}</AppText>
         </View>
         <Button label={t.home.recordDream} icon="pen" onPress={() => router.push('/record')} />

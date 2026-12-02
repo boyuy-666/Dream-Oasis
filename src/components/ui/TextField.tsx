@@ -55,7 +55,8 @@ export function TextField({ label, hint, error, hero, icon, footer, multiline, o
 function inputStyle(text: string | undefined, multiline?: boolean, hero?: boolean) {
   const base = [styles.input, multiline && styles.inputMulti, hero && styles.inputHero];
   const script = cjkDominantScript(text);
-  return script ? cjkTextStyle(StyleSheet.flatten(base) ?? {}, multiline ? 'paragraph' : 'ui', script) : base;
+  // The Quick Record writing canvas (21 pt serif) uses a calmer 18 pt for Chinese typing; other fields follow cjkFontSize.
+  return script ? cjkTextStyle(StyleSheet.flatten(base) ?? {}, multiline ? 'paragraph' : 'ui', script, hero ? 18 : undefined) : base;
 }
 
 const styles = StyleSheet.create({

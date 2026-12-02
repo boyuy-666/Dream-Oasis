@@ -119,7 +119,7 @@ export function DreamCard({ dream, width, still }: Props) {
           </View>
 
           <View style={[styles.body, compact ? { paddingHorizontal: 6 * cq, paddingTop: 4.5 * cq, paddingBottom: 5 * cq, gap: body.bodyGap, justifyContent: 'space-between' } : { paddingHorizontal: 5 * cq, paddingTop: 4 * cq, paddingBottom: 3 * cq, gap: body.bodyGap }]}>
-            <AppText style={[styles.title, { fontSize: titleSize, lineHeight: titleSize * 1.04 }, legendary && { color: '#F4F0E6' }]} numberOfLines={2} onTextLayout={onTitleLayout}>{dream.title}</AppText>
+            <AppText style={[styles.title, { fontSize: titleSize, lineHeight: titleSize * 1.04 }, legendary && { color: '#F4F0E6' }]} numberOfLines={2} onTextLayout={onTitleLayout} cjkSize={layout.cjk ? layout.renderedTitleSize : undefined}>{dream.title}</AppText>
             {!compact && (
               <>
                 <View style={[styles.facts, { gap: 5 * cq }]}>

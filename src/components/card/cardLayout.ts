@@ -4,14 +4,15 @@
  *
  * - The title may wrap to two lines on the card (then it is truncated; the detail view always
  *   shows the full title).
- * - CJK titles are set by the shared CJK typography (system Chinese font at 0.94× the Latin
- *   display size: ≈ 22.5–24 pt on the 252–268 pt detail/reveal cards, 1.3× line height).
+ * - CJK titles are set by the shared CJK typography (system font at the semantic CJK size:
+ *   ≈ 21.5–22 pt on the 252–268 pt detail/reveal cards, 17–18 pt on grid cards, 1.3× line height).
  * - When the title needs two lines, the Reflection preview drops to one line and the body gaps
  *   tighten, so the Element / Emotion row and the date rule stay inside the frame. The estimate
  *   below is only the first guess: DreamCard re-applies the rule with the title's measured line
  *   count (`cardBodyLayout`), and the Reflection can shrink as a last resort, never the metadata.
  */
-import { CJK_DISPLAY_SCALE, cjkDominantScript, isCJKChar } from '@/theme/cjk';
+import { cjkDominantScript, cjkFontSize, isCJKChar } from '@/theme/cjk';
+import { fonts } from '@/theme/typography';
 
 
 /** Cards narrower than this use the compact (grid) layout. */
@@ -20,7 +21,7 @@ export const COMPACT_CARD_WIDTH = 230;
 export interface CardTextLayout {
   compact: boolean;
   cjk: boolean;
-  /** Latin title size before CJK adjustment (AppText scales CJK by CJK_DISPLAY_SCALE). */
+  /** Latin title size before CJK adjustment (AppText applies the semantic CJK size, cjkFontSize). */
   titleSize: number;
   /** Rendered title size (after the CJK adjustment when the title contains CJK). */
   renderedTitleSize: number;
@@ -45,7 +46,9 @@ export function cardTextLayout(title: string, width: number): CardTextLayout {
   const compact = width < COMPACT_CARD_WIDTH;
   const cjk = cjkDominantScript(title) !== null; // same rule as AppText, so metrics match the font used
   const titleSize = compact ? Math.max(15, 10.6 * cq) : 9.6 * cq;
-  const renderedTitleSize = cjk ? Math.round(titleSize * CJK_DISPLAY_SCALE * 2) / 2 : titleSize;
+  // Grid thumbnails: 17–18 pt, growing with the card width; larger cards follow cjkFontSize.
+  const renderedTitleSize = !cjk ? titleSize
+    : compact ? Math.min(18, Math.max(17, Math.round(titleSize * 0.92 * 2) / 2)) : cjkFontSize(titleSize, fonts.display);
   const titleLineHeight = cjk ? Math.ceil(renderedTitleSize * 1.3) : titleSize * 1.04;
   // Text column: card minus frame padding (2 × 3cq) and body padding (2 × 5cq or 2 × 6cq).
   const available = (100 - 6 - (compact ? 12 : 10)) * cq;

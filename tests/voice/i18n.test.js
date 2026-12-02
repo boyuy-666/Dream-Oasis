@@ -302,13 +302,15 @@ describe('CJK typography', () => {
     assert.equal(cjkTextStyle({ fontFamily: fonts.bodyBold, fontSize: 16 }).fontWeight, '600', 'bold is not excessive');
     assert.equal(cjkTextStyle(type.quote).fontStyle, 'normal');
   });
-  test('CJ3 sizes and line heights: detail title 28–30, body 16–17 at ≈1.6×', () => {
+  // Changed in Milestone 3.2.1 (device screenshots: Chinese still oversized): semantic sizes
+  // replace the uniform 0.94 scale — screen/detail title 26–28 (was 28–30), body 15–16 (was 16–17).
+  test('CJ3 sizes and line heights: screen/detail title 26–28, body 15–16 at ≈1.6×', () => {
     const title = cjkTextStyle(type.title);
-    assert.ok(title.fontSize >= 28 && title.fontSize <= 30, `detail title ${title.fontSize}`);
+    assert.ok(title.fontSize >= 26 && title.fontSize <= 28, `detail title ${title.fontSize}`);
     assert.equal(defaultCjkRole(type.title), 'title');
     assert.ok(title.lineHeight / title.fontSize >= 1.25);
     const body = cjkTextStyle(type.body);
-    assert.ok(body.fontSize >= 16 && body.fontSize <= 17);
+    assert.ok(body.fontSize >= 15 && body.fontSize <= 16);
     const ratio = body.lineHeight / body.fontSize;
     assert.ok(ratio >= 1.5 && ratio <= 1.7, `body line height ${ratio}`);
     const quote = cjkTextStyle(type.quote);
@@ -351,11 +353,12 @@ describe('Dream Card title layout', () => {
       }
     }
   });
-  test('CL3 Chinese card titles render at 22–24 pt with a 1.3× line height', () => {
+  // Changed in Milestone 3.2.1: dream titles on detail/reveal cards 20–22 pt (was 22–24).
+  test('CL3 Chinese card titles render at 20–22 pt with a 1.3× line height', () => {
     for (const w of DETAIL) {
       const l = cardTextLayout('水之遐想', w);
       assert.equal(l.cjk, true);
-      assert.ok(l.renderedTitleSize >= 22 && l.renderedTitleSize <= 24, `width ${w}: ${l.renderedTitleSize}`);
+      assert.ok(l.renderedTitleSize >= 20 && l.renderedTitleSize <= 22, `width ${w}: ${l.renderedTitleSize}`);
       assert.equal(l.titleLineHeight, Math.ceil(l.renderedTitleSize * 1.3));
       assert.equal(l.estimatedTitleLines, 1);
     }
@@ -486,5 +489,129 @@ describe('Milestone 3.2 final review', () => {
     assert.equal(d.mood, 'peaceful');
     assert.deepEqual(d.moods, ['peaceful', 'nostalgic']);
     assert.equal(d.card.element, generateCard('I was flying over a dark forest', 'peaceful').element);
+  });
+});
+
+describe('Milestone 3.2.1 CJK visual polish', () => {
+  const { cjkFontSize } = require('@/theme/cjk');
+  const { estimateTextWidth } = require('@/components/card/cardLayout');
+  const size = (style) => cjkTextStyle(style).fontSize;
+  const within = (v, lo, hi, what) => assert.ok(v >= lo && v <= hi, `${what}: ${v} not in ${lo}–${hi}`);
+
+  test('CV1 semantic sizes follow the revised specification', () => {
+    within(size(type.hero), 30, 34, 'hero greeting'); // ≈ 20% below the previous 37.5
+    within(size(type.title), 26, 28, 'main screen title');
+    within(size(type.heading), 20, 24, 'section heading');
+    within(cjkFontSize(26, fonts.display), 22, 24, 'feature-card heading (Garden CTA style)');
+    for (const latin of [20, 21]) within(cjkFontSize(latin, fonts.display), 20, 22, `dream title ${latin}`);
+    within(size(type.body), 15, 16, 'body');
+    within(size(type.button), 15, 16, 'button');
+    within(size(type.small), 13, 14, 'secondary');
+    within(size(type.caption), 13, 14, 'caption');
+    within(size(type.label), 11, 12, 'label');
+    within(size(type.quote), 16, 18, 'Reflection quote');
+    assert.ok(size(type.hero) <= 37.5 * 0.82, 'hero reduced by ≈ 20% or more from Milestone 3.2');
+  });
+  test('CV2 sizes keep their order (no inversions) and large text is reduced the most', () => {
+    for (const family of [fonts.display, fonts.displayItalic, fonts.body]) {
+      let prev = 0;
+      for (let s = 8; s <= 60; s += 0.5) {
+        const c = cjkFontSize(s, family);
+        assert.ok(c >= prev, `${family} ${s}`);
+        assert.ok(c <= s, `${family} ${s} never enlarged`);
+        prev = c;
+      }
+    }
+    assert.ok(cjkFontSize(40, fonts.display) / 40 < cjkFontSize(22, fonts.display) / 22);
+    assert.equal(cjkFontSize(11, fonts.body), 11, 'small UI text is not shrunk');
+    assert.equal(cjkFontSize(14, fonts.body), 14);
+  });
+  test('CV3 the Garden greeting: both lines at the hero size with a tighter title line height', () => {
+    const first = cjkTextStyle(type.hero);
+    const accent = cjkTextStyle({ ...type.hero, fontFamily: fonts.displayItalic });
+    assert.equal(accent.fontSize, first.fontSize, 'the pink accent line matches the first line');
+    assert.equal(accent.lineHeight, first.lineHeight, 'not the paragraph line height (was 1.6×)');
+    assert.equal(accent.fontStyle, 'normal');
+    assert.ok(first.lineHeight * 2 <= 98 * 0.8, `two greeting lines ${first.lineHeight * 2} vs 98 before`);
+    // Changed in the Milestone 3.2.1 final refinement: large Chinese headings are Regular (was Medium).
+    assert.equal(first.fontWeight, '400', 'regular weight for large Chinese headings');
+  });
+  test('CV4 Garden CTA heading fits on one line in its 220 pt column; Collection title is one line', () => {
+    const garden = fs.readFileSync(repo('src', 'app', '(tabs)', 'index.tsx'), 'utf8');
+    const ctaSize = Number(/styles\.ctaTitle\} cjkSize=\{(\d+(?:\.\d+)?)\}/.exec(garden)[1]);
+    const ctaWidth = Number(/ctaCopy: \{[^}]*maxWidth: (\d+)/.exec(garden)[1]);
+    assert.ok(estimateTextWidth(MESSAGES[ZH].home.ctaTitle, ctaSize) <= ctaWidth - 8, '昨夜给你留下了什么？ stays on one line');
+    within(ctaSize, 20, 24, 'feature heading');
+    assert.ok(!MESSAGES[ZH].collection.title.includes('\n'), 'no forced line break');
+    const collection = fs.readFileSync(repo('src', 'app', '(tabs)', 'collection.tsx'), 'utf8');
+    const titleSize = Number(/t\.collection\.title/.test(collection) && /variant="title" cjkSize=\{(\d+)\}/.exec(collection)[1]);
+    assert.ok(titleSize <= 28 * 0.8, `Collection title ≈ 20–25% smaller than 28 (${titleSize})`);
+    assert.ok(estimateTextWidth(MESSAGES[ZH].collection.title, titleSize) < 342 - 120, 'one line beside the count');
+    assert.match(collection, /fontSize: 48/, 'the count keeps its size');
+  });
+  test('CV5 grid thumbnails 17–18 pt, growing with the card width', () => {
+    let prev = 0;
+    for (let w = 150; w < COMPACT_CARD_WIDTH; w += 4) {
+      const l = cardTextLayout('我在外婆的图书馆里', w);
+      within(l.renderedTitleSize, 17, 18, `grid card ${w}`);
+      assert.ok(l.renderedTitleSize >= prev);
+      prev = l.renderedTitleSize;
+    }
+    assert.equal(cardTextLayout('The Water Reverie', 164).renderedTitleSize, cardTextLayout('The Water Reverie', 164).titleSize, 'English unchanged');
+  });
+  test('CV6 English typography tokens are unchanged', () => {
+    assert.deepEqual(type, {
+      hero: { fontFamily: fonts.display, fontSize: 40, lineHeight: 42, letterSpacing: -0.4 },
+      title: { fontFamily: fonts.display, fontSize: 30, lineHeight: 33 },
+      heading: { fontFamily: fonts.display, fontSize: 22, lineHeight: 26 },
+      quote: { fontFamily: fonts.displayItalic, fontSize: 19, lineHeight: 26 },
+      body: { fontFamily: fonts.body, fontSize: 16, lineHeight: 24 },
+      bodyStrong: { fontFamily: fonts.bodySemibold, fontSize: 16, lineHeight: 22 },
+      small: { fontFamily: fonts.body, fontSize: 14, lineHeight: 20 },
+      caption: { fontFamily: fonts.body, fontSize: 13, lineHeight: 18 },
+      button: { fontFamily: fonts.bodySemibold, fontSize: 16, lineHeight: 20, letterSpacing: 0.16 },
+      label: { fontFamily: fonts.bodySemibold, fontSize: 11, lineHeight: 14, letterSpacing: 1.5, textTransform: 'uppercase' },
+    });
+    const appText = fs.readFileSync(repo('src', 'components', 'ui', 'AppText.tsx'), 'utf8');
+    assert.match(appText, /script \? cjkTextStyle\(.*, cjkSize, .*\) : base/, 'cjkSize only applies to CJK text');
+  });
+  test('CV7 Chinese weights: Regular headings and text, Medium section headings and buttons, Semibold only for emphasis', () => {
+    const { CJK_VARIANT_WEIGHT } = require('@/theme/cjk');
+    const zh = (style, weight) => cjkTextStyle(style, undefined, 'zh', undefined, weight).fontWeight;
+    // Large headings: Garden greeting (both lines), page titles, dream card titles.
+    assert.equal(zh(type.hero), '400');
+    assert.equal(zh({ ...type.hero, fontFamily: fonts.displayItalic }), '400');
+    assert.equal(zh(type.title), '400');
+    assert.equal(zh({ fontFamily: fonts.display, fontSize: 25.7 }), '400', 'detail card title');
+    assert.equal(zh({ fontFamily: fonts.display, fontSize: 17.4 }), '400', 'grid card title');
+    assert.equal(zh({ fontFamily: fonts.display, fontSize: 20 }), '400', 'dream title in lists');
+    // Body text and the Reflection.
+    assert.equal(zh(type.body), '400');
+    assert.equal(zh(type.quote), '400');
+    assert.equal(zh({ fontFamily: fonts.displayItalic, fontSize: 5.3 * 2.68 }), '400', 'card Reflection');
+    // Section headings and buttons: Medium (AppText applies the variant weight).
+    assert.equal(CJK_VARIANT_WEIGHT.heading, '500');
+    assert.equal(CJK_VARIANT_WEIGHT.button, '500');
+    assert.equal(zh(type.heading, CJK_VARIANT_WEIGHT.heading), '500');
+    assert.equal(zh(type.button, CJK_VARIANT_WEIGHT.button), '500');
+    const garden = fs.readFileSync(repo('src', 'app', '(tabs)', 'index.tsx'), 'utf8');
+    assert.match(garden, /styles\.ctaTitle\} cjkSize=\{21\} cjkWeight="500"/, 'Garden feature heading: Medium');
+    // Semibold remains for deliberate emphasis; nothing heavier.
+    assert.equal(zh(type.bodyStrong), '600');
+    assert.equal(zh({ fontFamily: fonts.bodyBold, fontSize: 16 }), '600');
+    for (const style of Object.values(type)) assert.ok(['400', '500', '600'].includes(zh(style)));
+  });
+  test('CV8 Japanese and Korean weights are unchanged, and a Chinese weight override never reaches them', () => {
+    for (const script of ['ja', 'ko']) {
+      const w = (style, weight) => cjkTextStyle(style, undefined, script, undefined, weight).fontWeight;
+      assert.equal(w(type.title), '500');
+      assert.equal(w(type.hero), '500');
+      assert.equal(w(type.button, '500'), '600');
+      assert.equal(w(type.heading, '500'), '500');
+      assert.equal(w(type.body), '400');
+      assert.equal(w(type.quote), '400');
+    }
+    const appText = fs.readFileSync(repo('src', 'components', 'ui', 'AppText.tsx'), 'utf8');
+    assert.match(appText, /script \? cjkTextStyle\(.*cjkWeight \?\? CJK_VARIANT_WEIGHT\[variant\]\) : base/, 'weights only change CJK text');
   });
 });

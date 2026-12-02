@@ -183,7 +183,7 @@ export const zhHans: Messages = {
   collection: {
     eyebrow: '收藏',
     calendarA11y: '打开梦境日历',
-    title: '你的夜之\n花园',
+    title: '你的夜之花园',
     collected: () => '张已收藏',
     rarityA11y: (summary) => `稀有度：${summary}`,
     all: '全部',

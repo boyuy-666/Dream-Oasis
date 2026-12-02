@@ -38,7 +38,7 @@ export function Button({ label, onPress, variant = 'primary', icon, disabled, lo
     >
       <View style={styles.row}>
         {loading ? <ActivityIndicator color={textColor} /> : icon ? <Icon name={icon} size={18} color={textColor} /> : null}
-        <AppText variant="button" color={textColor}>{loading && loadingLabel ? loadingLabel : label}</AppText>
+        <AppText variant="button" color={textColor} cjkRole="ui">{loading && loadingLabel ? loadingLabel : label}</AppText>
       </View>
     </Pressable>
   );

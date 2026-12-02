@@ -71,7 +71,8 @@ export default function CollectionScreen() {
           </Pressable>
         </View>
         <View style={styles.headRow}>
-          <AppText variant="title">{t.collection.title}</AppText>
+          {/* Chinese: one balanced line, ≈ 20% smaller than the other screen titles beside the large count. */}
+          <AppText variant="title" cjkSize={22} style={styles.title}>{t.collection.title}</AppText>
           <View style={{ alignItems: 'flex-end' }}>
             <AppText style={styles.count}>{views.length}</AppText>
             <AppText variant="caption" color={colors.textSecondary}>{t.collection.collected(views.length)}</AppText>
@@ -182,7 +183,8 @@ const styles = StyleSheet.create({
   header: { gap: 22, marginBottom: 4 },
   eyebrowRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   calendarBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.paperA06, borderWidth: 1, borderColor: colors.border },
-  headRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
+  headRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16 },
+  title: { flexShrink: 1 },
   count: { fontFamily: fonts.display, fontSize: 48, lineHeight: 52, color: colors.text, fontVariant: ['tabular-nums'] },
   bar: { flexDirection: 'row', height: 6, borderRadius: 3, overflow: 'hidden', gap: 2 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 6 },

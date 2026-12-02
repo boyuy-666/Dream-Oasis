@@ -1,9 +1,25 @@
 # Voice recording MVP — iPhone test guide (Milestone 3)
 
 Status: Milestone 3 first device QA 64/70 passed (5 failed, 1 not tested). Milestone 3.1 retest
-passed (reported by the product owner). Milestone 3.2 (whole-app language, CJK typography,
-automatic speech detection) is implemented and validated in code; **the Milestone 3.2 checklist
-below has not been run on a device yet**.
+passed. Milestone 3.2 checklist: 71/71 passed (reported by the product owner). Milestone 3.2.1
+(Chinese typography polish) is implemented; **its visual retest below has not been run yet**.
+
+## Milestone 3.2.1 visual retest (Chinese typography)
+
+Pull, reload Metro (no rebuild), set Profile › Language › 简体中文; compare with the earlier screenshots.
+V1. Garden: 下午好，/ 造梦人 is about 20% smaller, the two lines sit closer, the pink accent is kept;
+    the intro paragraph is slightly smaller.
+V2. Garden: 昨夜给你留下了什么？ is on one line, clear of the botanical artwork; Record a dream and the
+    detailed-entry link work as before.
+V3. Collection: 你的夜之花园 on one line, smaller, balanced against the large count (count unchanged);
+    the rarity chips are smaller and tighter, and the last chip (普通) is reachable by scrolling.
+V4. Collection grid: Chinese card titles ≈ 17–18 pt, at most 2 lines; nothing leaves the frame.
+V5. Card detail / reveal: title, Reflection and dream text comfortable, not oversized; long titles
+    complete in the detail view.
+V6. Profile, Record (writing area, mood chips, buttons), Calendar, Edit, dialogs and the voice sheet:
+    no oversized Chinese, no clipped text, buttons the same height as in English.
+V7. Switch to English: every screen looks exactly as before Milestone 3.2.1.
+V8. Settings › Accessibility › Larger Text: Chinese text still scales; nothing overlaps.
 
 ## Milestone 3.2 checklist (language, typography, automatic detection)
 

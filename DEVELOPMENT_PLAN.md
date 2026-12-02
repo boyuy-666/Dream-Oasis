@@ -333,13 +333,31 @@ Final review (approved by the product owner, Dec 2, 2026)
 - Profile: an opaque status-bar backdrop keeps scrolled content out from under the clock / Dynamic
   Island (likely cause of the reported overlap; device verification pending).
 
-Tests: 337 (`npm run test:voice`): 279 from Milestone 3.1 (G2, LO2–LO7, VF5, VF18, VF19 updated
+Tests: 337 at the Milestone 3.2 commit (343 after Milestone 3.2.1) (`npm run test:voice`): 279 from Milestone 3.1 (G2, LO2–LO7, VF5, VF18, VF19 updated
 to the approved Milestone 3.2 language requirements) + 58 new (lifecycle A/C, locale race, Whisper
 config, message key completeness, domain values, content and Reflection preservation, dates in
 both locales and time zones, CJK typography and script fonts, card title layout, English default,
 script conversion, fixed recognition settings, localized messages and sample).
 
-Next: iPhone and visual testing of Milestone 3.2 · Voice Lab archive/removal (separate cleanup
+Milestone 3.2 iPhone checklist: 71/71 passed (reported by the product owner, Dec 2, 2026).
+
+**Milestone 3.2.1 — final CJK visual polish: implemented (Dec 2, 2026), visual retest pending**
+- Semantic CJK sizes (`cjkFontSize`) replace the uniform 0.94 display scale: hero 37.5 → 30,
+  screen/detail titles 28 → 26, section headings 20.5 → 21, feature headings 24.5 → 22, dream
+  titles 19–20 → 20–20.5, detail-card titles 23–24 → 21.5–22, grid-card titles 16.5–18.5 → 17–18
+  (width-responsive), quotes 18–19 → 17–17.5, body and buttons 16 → 15; text ≤ 14 pt unchanged.
+  Large titles use a 1.25× line height; the italic greeting accent no longer gets the 1.6×
+  paragraph line height. English typography unchanged.
+- Garden: greeting ≈ 20% smaller with tighter lines; CTA heading 21 pt on one line in its column.
+- Collection: title on one line at 22 pt (the forced line break is removed from the Chinese
+  string), count unchanged; Chinese filter chips use 13.5 pt labels and tighter padding/gaps
+  (still horizontally scrollable with an end inset).
+- Record writing canvas 18 pt for Chinese; button labels use the UI line height.
+- Chinese weights (PingFang SC, no font assets): Regular for large headings (greeting, page
+  titles, dream card titles), body and Reflection; Medium for section headings, the Garden feature
+  heading and buttons; Semibold only for deliberate emphasis. Japanese/Korean weights unchanged.
+
+Next: visual retest of Milestone 3.2.1 · Voice Lab archive/removal (separate cleanup
 commit after device acceptance) · long recordings (towards 10 minutes) · unconfirmed transcript
 recovery · performance testing.
 
