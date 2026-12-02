@@ -4,7 +4,10 @@ import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { BRAND_EMBLEM } from '@/art/botanical';
-import { AppText, Art, GlassCard, Icon, Screen, StatTile } from '@/components/ui';
+import { AppText, Art, GlassCard, Icon, Screen, Segmented, StatTile } from '@/components/ui';
+import { APP_LOCALES, AppLocale } from '@/i18n/locale';
+import { setAppLocale, useAppLocale } from '@/i18n/localeStore';
+import { voiceStrings } from '@/i18n/voiceStrings';
 import { useDreams } from '@/store/DreamsContext';
 import { colors, fonts, radius, spacing } from '@/theme';
 import { dreamStats } from '@/utils/stats';
@@ -13,6 +16,8 @@ export default function ProfileScreen() {
   const router = useRouter();
   const { dreams } = useDreams();
   const stats = dreamStats(dreams);
+  const locale = useAppLocale();
+  const vt = voiceStrings(locale);
 
   return (
     <Screen>
@@ -31,6 +36,17 @@ export default function ProfileScreen() {
         <StatTile value={stats.streak} label="Night streak" spark={stats.week} />
         <StatTile value={stats.rarePlus} label="Rare+ cards" sub={stats.legendary ? `${stats.legendary} legendary` : `${stats.epic} epic`} />
       </View>
+
+      <GlassCard>
+        <AppText variant="label" color={colors.textSecondary}>{vt.settingsLanguage}</AppText>
+        <Segmented
+          accessibilityLabel={vt.settingsLanguage}
+          options={APP_LOCALES.map((l) => ({ key: l.id, label: l.nativeName }))}
+          value={locale}
+          onChange={(next: AppLocale) => { setAppLocale(next).catch(() => {}); }}
+        />
+        <AppText variant="caption" color={colors.textMuted}>{vt.settingsLanguageHint}</AppText>
+      </GlassCard>
 
       <GlassCard>
         <AppText variant="label" color={colors.textSecondary}>About</AppText>

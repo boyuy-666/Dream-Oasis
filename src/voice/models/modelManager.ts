@@ -75,6 +75,22 @@ interface ActiveDownload { cancel(): void; cancelTransfer(): void; cancelled: bo
  */
 export class ModelManager {
   private active = new Map<WhisperModelId, ActiveDownload>();
+  private watchers = new Set<(id: WhisperModelId, status: ModelStatus | null) => void>();
+
+  /**
+   * Follows every download, whoever started it: called with each status change, and with
+   * `null` when a download has ended (success, failure or cancel). Returns an unsubscribe function.
+   */
+  watch(listener: (id: WhisperModelId, status: ModelStatus | null) => void): () => void {
+    this.watchers.add(listener);
+    return () => { this.watchers.delete(listener); };
+  }
+
+  private notify(id: WhisperModelId, status: ModelStatus | null) {
+    for (const w of this.watchers) {
+      try { w(id, status); } catch { /* observers never break a download */ }
+    }
+  }
 
   constructor(private readonly fs: ModelFileSystem, private readonly now: () => Date = () => new Date()) {}
 
@@ -163,7 +179,7 @@ export class ModelManager {
       status: { state: 'downloading', bytesWritten: 0, totalBytes: spec.bytes },
     };
     this.active.set(id, run);
-    const emit = (s: ModelStatus) => { run.status = s; onStatus?.(s); };
+    const emit = (s: ModelStatus) => { run.status = s; onStatus?.(s); this.notify(id, s); };
     const part = partName(spec);
     const removePart = () => { try { this.fs.remove(part); } catch { /* best effort */ } };
 
@@ -212,6 +228,7 @@ export class ModelManager {
         throw toVoiceError(e, 'download-failed');
       } finally {
         this.active.delete(id);
+        this.notify(id, null);
       }
     })();
 

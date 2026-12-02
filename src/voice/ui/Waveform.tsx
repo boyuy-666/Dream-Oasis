@@ -1,44 +1,83 @@
-import React, { useEffect, useState } from 'react';
+import React, { memo, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, StyleSheet, View } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 
 import { colors } from '@/theme';
 
-import { LEVEL_HISTORY } from '../audio/recordingSession';
+import { barsAdded, shapeWaveform, WAVEFORM_BARS } from './waveformShape';
 
-const BAR_GAP = 3;
+const BAR_GAP = 4;
+/** A silent bar keeps this share of the height: a calm, near-flat baseline. */
+const BASELINE = 0.05;
+
+/** Tracks the system Reduce Motion setting. */
+function useReduceMotion(): boolean {
+  const [reduced, setReduced] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    AccessibilityInfo.isReduceMotionEnabled().then((r) => { if (alive) setReduced(r); }).catch(() => {});
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
+    return () => { alive = false; sub.remove(); };
+  }, []);
+  return reduced;
+}
 
 /**
- * Live waveform of the microphone input: one bar per ~25 ms of captured audio (newest on the
- * right), heights straight from the recording session's measured levels. Nothing is animated
- * when there is no sound, so it never pretends to listen.
+ * Live waveform of the microphone input. Bar heights come straight from the recording session's
+ * measured levels (see shapeWaveform): silence settles to a flat baseline and nothing moves
+ * without sound. Between updates the bars glide left by the amount of new audio (one native-driver
+ * animation per update); with Reduce Motion they simply update in place. Bars are scaled with a
+ * transform, so updates never trigger layout.
  */
-export function Waveform({ levels, height = 72 }: { levels: number[]; height?: number }) {
-  const bars = levels.length >= LEVEL_HISTORY ? levels.slice(-LEVEL_HISTORY) : [...new Array<number>(LEVEL_HISTORY - levels.length).fill(0), ...levels];
-  const peak = levels.length ? Math.max(...levels.slice(-8)) : 0;
+function WaveformView({ levels, capturedMs, height = 84, label }: { levels: number[]; capturedMs: number; height?: number; label: string }) {
+  const reduceMotion = useReduceMotion();
+  const [width, setWidth] = useState(0);
+  const [offset] = useState(() => new Animated.Value(0));
+  const lastMs = useRef(capturedMs);
+  const bars = shapeWaveform(levels, WAVEFORM_BARS);
+  const pitch = width > 0 ? (width + BAR_GAP) / WAVEFORM_BARS : 0;
+
+  useEffect(() => {
+    const added = barsAdded(lastMs.current, capturedMs);
+    lastMs.current = capturedMs;
+    if (reduceMotion || added === 0 || pitch === 0) return;
+    offset.setValue(added * pitch);
+    const anim = Animated.timing(offset, { toValue: 0, duration: 100, easing: Easing.linear, useNativeDriver: true });
+    anim.start();
+    return () => anim.stop();
+  }, [capturedMs, pitch, reduceMotion, offset]);
+
+  const peak = Math.max(0, ...bars.slice(-4));
   return (
     <View
       style={[styles.wave, { height }]}
+      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
       accessible
       accessibilityRole="progressbar"
-      accessibilityLabel="Microphone level"
+      accessibilityLabel={label}
       accessibilityValue={{ min: 0, max: 100, now: Math.round(peak * 100) }}
     >
-      {bars.map((level, i) => (
-        <View
-          key={i}
-          style={[
-            styles.bar,
-            {
-              height: Math.max(3, Math.round(level * height)),
-              opacity: 0.35 + 0.65 * (i / (LEVEL_HISTORY - 1)),
-            },
-          ]}
-        />
-      ))}
+      <Animated.View style={[styles.row, { height, transform: [{ translateX: offset }] }]}>
+        {bars.map((v, i) => (
+          <View
+            key={i}
+            style={[
+              styles.bar,
+              {
+                height,
+                opacity: 0.4 + 0.6 * (i / (WAVEFORM_BARS - 1)),
+                transform: [{ scaleY: Math.max(BASELINE, v) }],
+              },
+            ]}
+          />
+        ))}
+      </Animated.View>
     </View>
   );
 }
+
+/** Re-renders only when new audio arrived (not on timer-only updates). */
+export const Waveform = memo(WaveformView, (a, b) => a.capturedMs === b.capturedMs && a.levels.length === b.levels.length && a.label === b.label && a.height === b.height);
 
 const glowXml = (size: number) => `<svg viewBox="0 0 ${size} ${size}" xmlns="http://www.w3.org/2000/svg">
 <defs><radialGradient id="g" cx="50%" cy="50%" r="50%">
@@ -77,8 +116,9 @@ export function ProcessingGlow({ size = 132 }: { size?: number }) {
 }
 
 const styles = StyleSheet.create({
-  wave: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: BAR_GAP, alignSelf: 'stretch' },
-  bar: { flex: 1, borderRadius: 2, backgroundColor: colors.glow },
+  wave: { alignSelf: 'stretch', overflow: 'hidden', justifyContent: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: BAR_GAP },
+  bar: { flex: 1, borderRadius: 3, backgroundColor: colors.glow },
   glowWrap: { alignItems: 'center', justifyContent: 'center', alignSelf: 'center' },
   seed: { position: 'absolute', width: 14, height: 14, borderRadius: 7, backgroundColor: colors.mothPaper },
 });

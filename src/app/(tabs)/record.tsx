@@ -18,6 +18,8 @@ import { DreamValidationError } from '@/utils/dreamCreate';
 import { formatDreamDateChip } from '@/utils/dreamDates';
 import { buildDreamInput, commitPending, DraftFields, RecordMode } from '@/utils/dreamDraft';
 import { moodSelectionError } from '@/utils/moodSelection';
+import { useAppLocale } from '@/i18n/localeStore';
+import { voiceStrings } from '@/i18n/voiceStrings';
 import { addDictationToForm } from '@/voice/transcript';
 import { VoiceSheet } from '@/voice/ui/VoiceSheet';
 
@@ -73,6 +75,7 @@ export default function RecordScreen() {
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
   /** Voice sheet (speak the dream). Its transcript is added only after "Add to dream". */
   const [voiceOpen, setVoiceOpen] = useState(false);
+  const vt = voiceStrings(useAppLocale());
   const scrollRef = useRef<ScrollViewInstance>(null);
   const moodY = useRef(0);
 
@@ -170,7 +173,7 @@ export default function RecordScreen() {
   const addDictation = (transcript: string) => {
     setForm((f) => addDictationToForm(f, transcript));
     if (addDictationToForm(form, transcript).text.trim().length >= MIN_LENGTH) setError(null);
-    AccessibilityInfo.announceForAccessibility('Added to your dream');
+    AccessibilityInfo.announceForAccessibility(vt.addedAnnouncement);
   };
 
   const save = async () => {
@@ -250,12 +253,12 @@ export default function RecordScreen() {
               onPress={() => { if (phase === 'idle') setVoiceOpen(true); }}
               disabled={phase !== 'idle'}
               accessibilityRole="button"
-              accessibilityLabel="Speak your dream"
-              accessibilityHint="Records your voice and transcribes it on this iPhone. You review the text before it is added."
+              accessibilityLabel={vt.speakA11y}
+              accessibilityHint={vt.speakHint}
               hitSlop={4}
             >
               <Icon name="mic" size={15} color={colors.glow} />
-              <AppText variant="caption" color={colors.text} style={{ fontFamily: fonts.bodySemibold }}>Speak</AppText>
+              <AppText variant="caption" color={colors.text} style={{ fontFamily: fonts.bodySemibold }}>{vt.speak}</AppText>
             </Pressable>
             <Pressable style={styles.sample} onPress={() => { setForm((f) => ({ ...f, text: SAMPLE.text, title: f.title || SAMPLE.title })); setError(null); }} accessibilityRole="button" hitSlop={4}>
               <Icon name="sparkle" size={14} color={colors.glow} />

@@ -254,7 +254,8 @@ describe('review and confirmation', () => {
     assert.equal(w.flow.confirm(), 'I was walking through a quiet garden.');
     assert.equal(w.flow.confirm(), null);
     assert.equal(w.flow.confirm(), null);
-    assert.deepEqual(view(w), { step: 'closed', reason: 'confirmed' });
+    // Milestone 3.1 dismissal contract: the closed state carries the confirmed text (delivered once by the sheet).
+    assert.deepEqual(view(w), { step: 'closed', reason: 'confirmed', text: 'I was walking through a quiet garden.' });
     await done(w);
   });
   test('VF16 edited text is what gets added (trimmed); empty text cannot be added', async () => {
@@ -270,16 +271,18 @@ describe('review and confirmation', () => {
     assert.equal(w.flow.confirm(), 'A quiet garden, and a lantern.');
     await done(w);
   });
-  test('VF17 Record again drops the transcript and records anew; Discard closes without text', async () => {
+  test('VF17 Record again records anew, keeping the previous recording until the new one replaces it; Discard closes without text', async () => {
     const w = await world();
     await w.flow.open();
     await speak(w);
     await until(w, 'review');
     await w.flow.recordAgain();
     await until(w, 'recording');
-    assert.equal(w.flow.snapshot().recordingMs, 0);
-    await speak(w);
+    // Milestone 3.1: the previous recording stays available (for Retry) until it is replaced.
+    assert.equal(w.flow.snapshot().recordingMs, 1500);
+    await speak(w, 2500);
     await until(w, 'review');
+    assert.equal(w.flow.snapshot().recordingMs, 2500, 'replaced by the new recording');
     await w.flow.discard();
     assert.equal(w.flow.confirm(), null);
     assert.equal(w.driver.starts, 2);

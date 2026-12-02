@@ -2,7 +2,7 @@
 
 AI-powered dream journaling and Dream Card collection app. React Native + Expo (SDK 58.0.25 — do not upgrade or downgrade) + TypeScript + Expo Router. Tested on a physical iPhone through an Expo **development build** (`expo-dev-client`), compiled locally on a Mac.
 
-**Status (Dec 1, 2026):** Development Build migration complete on `main` (18/18 physical iPhone regression tests passed). On branch `feature/voice-to-text` (not merged): Voice-to-Text Milestones 1–2 (on-device Whisper, development-only Voice Lab, Base/Small comparison); Milestone 3 (end-to-end voice recording in Quick and Detailed Record with Whisper Small Q5_1) implemented, physical iPhone testing pending. Roadmap and done list: `DEVELOPMENT_PLAN.md`.
+**Status (Dec 1, 2026):** Development Build migration complete on `main` (18/18 physical iPhone regression tests passed). On branch `feature/voice-to-text` (not merged): Voice-to-Text Milestones 1–2 (on-device Whisper, development-only Voice Lab, Base/Small comparison); Milestone 3 (end-to-end voice recording in Quick and Detailed Record with Whisper Small Q5_1) device-tested 64/70; Milestone 3.1 (lifecycle fixes, app language, refined voice UI) implemented, iPhone retest pending. Roadmap and done list: `DEVELOPMENT_PLAN.md`.
 
 ## Workflow (hybrid, verified)
 | Where | Role |
@@ -40,6 +40,8 @@ Run `typecheck` and `lint` (and `test:voice` for anything under `src/voice/`) be
 ## Voice-to-Text rules (`src/voice/`)
 - Product decisions: **Whisper Small Q5_1 (multilingual) is the only production model** (`PRODUCTION_MODEL_ID`), downloaded on demand after the user confirms (~190 MB), never bundled. Base Q5_1 is for the development Voice Lab only. Record first, transcribe after the recording ends; never live/incremental inference. English and Mandarin.
 - Production flow: Record's **Speak** button → `ui/VoiceSheet.tsx` → `flow/voiceFlow.ts` (setup routing, recording, automatic transcription with 2 threads, review) with `flow/modelSetup.ts` (app-wide download/verify state). The dream form changes only on **Add to dream**, via `addDictationToForm` (appends a paragraph; never replaces text or touches other fields). Language preference key: `dream-oasis:voice-language:v1`.
+- Engine access goes through one serial queue (`engine/serialEngine.ts`, `getSpeechEngine()`): whisper.rn's abort hits whichever job is active, so never start native work outside the queue and never call a raw engine's `stop()` yourself.
+- Dismissal: every exit of the voice flow ends in `closed`; `flow/sheetBinding.ts` delivers a confirmed text once, then dismisses once. Never start new native work while earlier cleanup is unresolved — wait (bounded), then show the busy state.
 - On-device only: `whisper.rn` 0.7.4 (whisper.cpp, Metal). No cloud transcription, no audio uploads. Models and audio are accepted only as local `file://` paths.
 - Models: official `ggerganov/whisper.cpp` on Hugging Face, pinned to revision `5359861c739e955e79d9a303bcbc70fb988958b1`; exact byte size and SHA-256 per file live in `src/voice/models/catalog.ts` and are verified after every download. Never point at `main` or skip verification.
 - Storage: `Paths.cache/voice-models` (iOS `Library/Caches`): excluded from iCloud backup, but iOS may purge it at any time. Call `ModelManager.prepareForLoad()` before every model initialization; never trust a remembered status. A purged model reports `evicted` and needs a re-download (internet required); manual dream recording must keep working without it.
@@ -49,6 +51,10 @@ Run `typecheck` and `lint` (and `test:voice` for anything under `src/voice/`) be
 - Recordings are temporary: PCM in memory; WAV files only in `Paths.cache/voice-recordings` (`rec-<ms>-<8 chars>.wav`), written for a transcription and released (deleted) only after the native transcription has settled. Use the shared `getRecordingStore()`; its `cleanup()` never deletes an in-use file. Never store recordings in Documents, AsyncStorage or the photo library, never upload them, and never log speech or transcripts.
 - The Voice Lab (`src/app/dev/voice-lab.tsx`) is development-only: release builds redirect the route and strip the lab, the comparison/scoring code (`eval/`) and its sample audio from the bundle. Keep it that way; production code must not import `lab/` or `eval/`.
 - Do not overwrite existing files without reading them first.
+
+## Language
+- App UI locale: `src/i18n/` (`locale.ts` pure, `localeStore.ts` hook `useAppLocale()`, key `dream-oasis:app-locale:v1`). Locales: `en`, `zh-Hans`; set in Profile. Only the voice feature is localized (`i18n/voiceStrings.ts`); other screens are still English.
+- Speech recognition language is separate (`voice/preferences.ts`) and follows the UI locale by default. Don't name specific recognition languages in setup copy.
 
 ## Layout
 ```
@@ -74,9 +80,11 @@ src/store/            DreamsContext (AsyncStorage key `dream-oasis:dreams:v1` �
 src/utils/            generateCard (rarity/content logic), dreamCreate (validated, draftId-idempotent creation),
                       dreamDraft + draftStore (draft schema, parsing, ordered draft writes), dreamEdit, dreamDelete,
                       moodSelection (1–3 ordered moods, legacy `mood` support), dreamDates (calendar days), dreamView, stats, dates
+src/i18n/             App locale (en, zh-Hans), formatting, voice strings
 src/voice/            On-device speech: engine/ (SpeechEngine interface, WhisperEngine), models/ (catalog, ModelManager,
                       expo-file-system adapter), audio/ (capture driver, RecordingSession, PCM/WAV, temp recordings),
-                      flow/ (modelSetup, voiceFlow), ui/ (VoiceSheet, Waveform), transcript (clean/append), preferences,
+                      engine/serialEngine (one queue for all native work), flow/ (modelSetup, voiceFlow, sheetBinding),
+                      ui/ (VoiceSheet, Waveform, waveformShape), transcript (clean/append), preferences,
                       eval/ (WER/CER, model comparison; dev only), errors, runtime (shared instances), lab/ (Voice Lab; dev only)
 tests/voice/          node:test suites for src/voice (`npm run test:voice`); register.js loads TS + `@/`
 docs/voice-lab-testing.md  iPhone procedure for the Voice Lab microphone test and Base/Small comparison

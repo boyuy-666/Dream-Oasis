@@ -1,6 +1,6 @@
 # Dream Oasis — Development Plan
 
-Last updated: December 1, 2026. On `main`: **Development Build migration complete** (18/18 physical iPhone regression tests passed). In progress on `feature/voice-to-text`: **Voice-to-Text** — Milestone 1 verified on the iPhone (11/11); Milestone 2 English and Mandarin model comparisons succeeded on the iPhone (remaining stability checks pending); **Milestone 3** (end-to-end voice recording in Quick and Detailed Record, Whisper Small Q5_1) implemented and validated in code, iPhone testing pending.
+Last updated: December 2, 2026. On `main`: **Development Build migration complete** (18/18 physical iPhone regression tests passed). In progress on `feature/voice-to-text`: **Voice-to-Text** — Milestone 1 verified on the iPhone (11/11); Milestone 2 English and Mandarin model comparisons succeeded on the iPhone (remaining stability checks pending); **Milestone 3** (end-to-end voice recording in Quick and Detailed Record, Whisper Small Q5_1) — first iPhone QA 64/70 passed, 5 failed, 1 not tested; **Milestone 3.1** (fixes for those failures, app language setting, refined voice UI) implemented and validated in code, iPhone retest pending.
 
 ## Phase 1 — Project initialization ✅
 - Expo SDK 58 + TypeScript + Expo Router scaffolded in the existing repo
@@ -216,8 +216,56 @@ Milestone 3 known limitations
 - Small is kept in memory while the voice sheet is open and released when it closes; peak memory
   is not yet measured.
 
-Next: iPhone testing of the MVP · long recordings (towards 10 minutes) · unconfirmed transcript
-recovery · Chinese script conversion (if approved) · performance and regression testing.
+**Milestone 3 iPhone QA (Dec 1–2, 2026): 64 of 70 passed, 5 failed, 1 not tested.** Core recording,
+model download, transcription, dream integration, draft saving and regression passed. Failed:
+Cancel while recording left a blank full-screen modal; cancel transcription → Retry; cancel
+transcription → Record again; background during recording; background during transcription.
+
+**Milestone 3.1 — device bug fixes and UI refinement: implemented (Dec 2, 2026), iPhone retest pending**
+Root causes and fixes (the four lifecycle failures were not reproduced on a device here; causes
+below are confirmed in code or strongly suspected from whisper.rn's native source):
+- Blank modal after Cancel (confirmed in code): the flow closed but nothing dismissed the sheet.
+  Fixed with one dismissal contract (`flow/sheetBinding.ts`): every exit ends in the flow's
+  `closed` state immediately; the binding delivers a confirmed text once, then dismisses once;
+  the sheet unmounts and native cleanup continues in the background.
+- Late native aborts (suspected cause of the Retry and background failures): whisper.rn 0.7.4's
+  `whisperAbortTranscribe` aborts whichever job is active when it runs on its thread pool, so an
+  abort requested for an old job (cancel, background) could kill the next job. All engine work
+  now runs on one queue (`engine/serialEngine.ts`): a job's slot is held until it and its aborts
+  have settled, late stops are ignored, and inference re-checks app state just before starting.
+- Teardown timeout: reopening no longer proceeds after 15 s regardless; a bounded wait ends in a
+  recoverable busy screen (Retry / Close) and nothing new starts until cleanup has settled.
+- Cancel transcription → Record again: recording now waits (bounded) for the native job and the
+  WAV cleanup; the previous recording is kept for Retry until a new one replaces it.
+- Background during microphone startup: the cancelled start is handled explicitly
+  ("Recording didn't start" with Start recording / Back to writing), never stuck on "Starting";
+  the microphone never starts by itself on return.
+- Background errors during loading or inference are treated as a pause (model reset, automatic
+  resume on return) instead of an error screen; "inactive" never pauses.
+- Voice Lab (development): a download started there is now mirrored by the voice sheet
+  (`ModelManager.watch`).
+
+Language
+- App language under Profile (English, 简体中文), stored under `dream-oasis:app-locale:v1`; first
+  launch follows the device language. Implemented in `src/i18n/` with existing dependencies only.
+- The voice feature (sheet, Speak button, errors, accessibility labels) is fully localized; the
+  English / 中文 selector is removed. Speech recognition language is kept separate
+  (`dream-oasis:voice-language:v1`) and follows the app language by default.
+- Full-app localization is still pending: other screens remain English.
+- Chinese output may still be Traditional; script conversion remains pending (no dependency added).
+
+UI refinement
+- Shorter first-use copy ("Enable voice recording", approx. 190 MB, free space in GB), MM:SS timer,
+  balanced recording layout, refined waveform (32 bars from measured levels, noise floor → flat
+  baseline, gentle curve, neighbour smoothing, native-driver scroll, Reduce Motion respected,
+  fewer re-renders).
+
+Tests: 279 (`npm run test:voice`): 233 existing (VF15 and VF17 updated for the new dismissal and
+record-again requirements) + 46 new (serial engine incl. the whisper.rn abort hazard, lifecycle
+regressions with controllable native gates, language, strings, formatting, waveform, download sync).
+
+Next: iPhone retest of Milestone 3.1 · long recordings (towards 10 minutes) · unconfirmed transcript
+recovery · Chinese script conversion (if approved) · full-app localization · performance testing.
 
 ## Phase 3 — Dream Cards & AI
 - Replace `generateCard` with a free-tier or on-device model behind the same interface

@@ -1,24 +1,31 @@
 /**
- * The production voice flow behind the microphone button on Record:
+ * The production voice flow behind the Speak button on Record:
  *
- *   open → (model ready?) ──no──→ setup (confirm download · progress · verify) ──→ ready
+ *   open → (previous cleanup done?) ──no──→ busy (Retry / Close)
+ *            │yes
+ *            ↓
+ *          (model ready?) ──no──→ setup (confirm download · progress · verify) ──→ ready
  *            │yes                                                              │
  *            ↓                                                                 ↓
  *         recording (real waveform, 60 s max, no inference) ── finish ──→ transcribing (Small, 2 threads)
- *                                                                              ↓
- *                     review (editable) ── Add to Dream → confirmed (text returned exactly once)
- *                        │  Record again · Retry · Discard
+ *            │ app left the screen while the microphone started → interrupted   ↓
+ *                     review (editable) ── Add to dream → closed(confirmed, text)
+ *                        │  Record again · Transcribe again · Discard
  *                     no-speech / transcription-error (recording kept for Retry)
  *
- * Guarantees: Whisper never runs while recording; one transcription at a time, and results of
- * an older run (cancelled, retried, closed) are ignored; the temporary WAV is released only after
- * the native job settled; the engine is released when the flow closes, after any native work has
- * settled; reopening waits for that teardown. Nothing here touches dream storage: the caller
- * appends confirmed text to its own form. Pure TypeScript with injected dependencies (unit-tested).
+ * Dismissal contract: every way out ends in `{ step: 'closed' }` — immediately, so the UI can
+ * dismiss at once — and native cleanup continues in `dispose()`. A confirmed close carries the
+ * text, handed out exactly once. Guarantees: Whisper never runs while recording; all engine work
+ * goes through one serial queue (see SerialSpeechEngine), so jobs, loads, releases and late aborts
+ * never overlap; results of older runs are ignored; the temporary WAV is released only after the
+ * native job settled; a new recording or session never starts while earlier native work is
+ * unresolved (a bounded wait, then a recoverable busy state — never a silent proceed). Nothing
+ * here touches dream storage. Pure TypeScript with injected dependencies (unit-tested).
  */
 import type { MicPermission } from '../audio/types';
 import type { RecordedAudio, RecordingSession, RecordingSnapshot } from '../audio/recordingSession';
 import type { RecordingStore } from '../audio/recordingFiles';
+import { serialEngine, SerialSpeechEngine } from '../engine/serialEngine';
 import type { SpeechEngine, SpeechLanguage } from '../engine/types';
 import { toVoiceError, VoiceError } from '../errors';
 import type { WhisperModelId } from '../models/catalog';
@@ -29,20 +36,29 @@ import type { ModelSetup, ModelSetupState } from './modelSetup';
 
 /** Inference threads for the first production configuration (Milestone 2 device tests). */
 export const VOICE_THREADS = 2;
+/** How long to wait for earlier native cleanup before showing the busy state. */
+export const CLEANUP_WAIT_MS = 10_000;
+/** How long to wait for the microphone to be released before showing the busy state. */
+export const MICROPHONE_WAIT_MS = 5_000;
 
 export type TranscribePhase = 'loading' | 'transcribing' | 'paused';
 
 export type VoiceView =
-  /** Checking the model, or waiting for a previous voice session's native cleanup. */
+  /** Checking the model, or waiting (bounded) for earlier native cleanup. */
   | { step: 'starting' }
+  /** Earlier native work has not finished in time: nothing new starts until it has. Retry / Close. */
+  | { step: 'busy'; reason: 'cleanup' | 'microphone' }
   | { step: 'setup'; setup: ModelSetupState }
   | { step: 'recording'; rec: RecordingSnapshot }
+  /** The microphone was starting when the app left the screen; nothing restarts on its own. */
+  | { step: 'interrupted' }
   | { step: 'mic-error'; error: VoiceError; permission: MicPermission | null }
   | { step: 'transcribing'; phase: TranscribePhase }
   | { step: 'review'; text: string; rawText: string; silent: boolean; possibleHallucination: boolean }
   | { step: 'no-speech'; silent: boolean }
   | { step: 'transcription-error'; error: VoiceError; needsModel: boolean }
-  | { step: 'closed'; reason: 'confirmed' | 'discarded' };
+  /** Final. `text` is set only for a confirmed close (Add to dream). */
+  | { step: 'closed'; reason: 'confirmed' | 'discarded'; text?: string };
 
 export interface VoiceFlowSnapshot {
   view: VoiceView;
@@ -61,30 +77,49 @@ export interface VoiceFlowDeps {
   whenMicrophoneFree(timeoutMs: number): Promise<boolean>;
   modelId: WhisperModelId;
   threads?: number;
+  /** Speech language when none is stored (production: follows the app language). */
+  defaultLanguage?: () => SpeechLanguage;
+  /** Bounded waits (tests shorten them). */
+  cleanupWaitMs?: number;
+  microphoneWaitMs?: number;
 }
 
 const MODEL_ERRORS = new Set(['model-evicted', 'model-missing', 'model-corrupt']);
 
-/** Native work (transcription, engine release) still settling from closed voice flows, app-wide. */
+/** Native work (transcription, engine release, microphone release) still settling from closed voice flows, app-wide. */
 let pendingTeardown: Promise<void> = Promise.resolve();
 
-/** Resolves when every closed voice flow has finished its native cleanup (or after `timeoutMs`). */
-export function voiceTeardownSettled(timeoutMs = 15000): Promise<void> {
+/** Resolves true when every closed voice flow has finished its native cleanup, false after `timeoutMs`. */
+export function voiceTeardownSettled(timeoutMs = CLEANUP_WAIT_MS): Promise<boolean> {
+  return settledWithin(pendingTeardown, timeoutMs);
+}
+
+function settledWithin(p: Promise<unknown>, timeoutMs: number): Promise<boolean> {
   return new Promise((resolve) => {
-    const timer = setTimeout(resolve, timeoutMs);
-    pendingTeardown.then(() => { clearTimeout(timer); resolve(); });
+    let done = false;
+    const timer = setTimeout(() => { if (!done) { done = true; resolve(false); } }, timeoutMs);
+    p.then(() => undefined, () => undefined).then(() => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve(true);
+    });
   });
 }
 
 export class VoiceFlow {
   private readonly deps: VoiceFlowDeps;
+  private readonly engine: SerialSpeechEngine;
   private readonly threads: number;
+  private readonly cleanupWaitMs: number;
+  private readonly microphoneWaitMs: number;
   private view: VoiceView = { step: 'starting' };
-  private language: SpeechLanguage = DEFAULT_VOICE_LANGUAGE;
+  private language: SpeechLanguage;
   private languageChosen = false;
   private session: RecordingSession | null = null;
   private unsubscribeSession: (() => void) | null = null;
   private unsubscribeSetup: (() => void) | null = null;
+  /** The recording kept for (re)transcription until it is replaced or the flow closes. */
   private audio: RecordedAudio | null = null;
   private runId = 0;
   private stopCurrent: (() => Promise<void>) | null = null;
@@ -92,13 +127,22 @@ export class VoiceFlow {
   private inflight: Promise<void> = Promise.resolve();
   private appActive = true;
   private pausedForBackground = false;
-  private confirmed = false;
+  /** The current run saw the app go to the background (its failure is treated as a pause). */
+  private backgroundedDuringRun = false;
+  /** The user (not the system) cancelled the microphone. */
+  private userCancelled = false;
+  /** What Retry on the busy view resumes. */
+  private busyResume: 'open' | 'record' = 'open';
   private disposed = false;
   private listeners = new Set<(s: VoiceFlowSnapshot) => void>();
 
   constructor(deps: VoiceFlowDeps) {
     this.deps = deps;
+    this.engine = serialEngine(deps.engine);
     this.threads = deps.threads ?? VOICE_THREADS;
+    this.cleanupWaitMs = deps.cleanupWaitMs ?? CLEANUP_WAIT_MS;
+    this.microphoneWaitMs = deps.microphoneWaitMs ?? MICROPHONE_WAIT_MS;
+    this.language = deps.defaultLanguage?.() ?? DEFAULT_VOICE_LANGUAGE;
   }
 
   snapshot(): VoiceFlowSnapshot {
@@ -110,13 +154,18 @@ export class VoiceFlow {
     return () => { this.listeners.delete(listener); };
   }
 
-  /** Entry point (microphone tapped): ready model → recording starts; otherwise the setup screen. */
+  /** Entry point (Speak tapped): ready model → recording starts; otherwise the setup screen. */
   async open(): Promise<void> {
+    if (this.disposed || this.view.step === 'closed') return;
     this.set({ step: 'starting' });
-    loadVoiceLanguage(this.deps.storage).then((l) => {
+    loadVoiceLanguage(this.deps.storage, this.language).then((l) => {
       if (!this.languageChosen && !this.disposed) { this.language = l; this.emit(); }
     }).catch(() => {});
-    await voiceTeardownSettled(); // a previous voice session may still be releasing native resources
+    // A previous voice session may still be releasing native resources: never start on top of it.
+    if (!(await voiceTeardownSettled(this.cleanupWaitMs))) {
+      this.busy('cleanup', 'open');
+      return;
+    }
     if (this.disposed) return;
     try { this.deps.store.cleanup(); } catch { /* leftovers from a crash; files in use are skipped */ }
     const state = await this.deps.setup.check();
@@ -126,6 +175,18 @@ export class VoiceFlow {
       return;
     }
     this.showSetup();
+  }
+
+  /** Busy view: try again (waits again; still bounded). */
+  async retryBusy(): Promise<void> {
+    if (this.view.step !== 'busy') return;
+    if (this.busyResume === 'open') await this.open();
+    else await this.startRecording();
+  }
+
+  private busy(reason: 'cleanup' | 'microphone', resume: 'open' | 'record') {
+    this.busyResume = resume;
+    this.set({ step: 'busy', reason });
   }
 
   // ---- first-use setup ------------------------------------------------------------------
@@ -151,7 +212,12 @@ export class VoiceFlow {
 
   // ---- recording ----------------------------------------------------------------------------
 
-  /** Starts recording (asks for microphone permission the first time). Never runs inference. */
+  /**
+   * Starts recording (asks for microphone permission the first time). Never runs inference.
+   * Waits (bounded) until this flow's earlier transcription, its WAV cleanup and any closed
+   * flow's teardown have settled, and the microphone is free; otherwise shows the busy state.
+   * A previous recording is kept until the new one replaces it.
+   */
   async startRecording(): Promise<void> {
     if (this.disposed) return;
     const step = this.view.step;
@@ -159,13 +225,23 @@ export class VoiceFlow {
     if (step === 'setup' && this.deps.setup.snapshot().kind !== 'ready') return;
     this.unsubscribeSetup?.();
     this.unsubscribeSetup = null;
-    this.audio = null;
+    this.runId++; // any result still on its way belongs to the recording being replaced
+    this.pausedForBackground = false;
+    this.userCancelled = false;
     this.set({ step: 'starting' });
-    // A previous recording (this flow or a closed one) may still be releasing the microphone.
-    const free = await this.deps.whenMicrophoneFree(5000);
-    if (this.disposed) return;
+    const quiet = await settledWithin(
+      Promise.all([this.inflight, pendingTeardown, this.engine.whenIdle()]),
+      this.cleanupWaitMs,
+    );
+    if (this.disposed || this.view.step !== 'starting') return;
+    if (!quiet) {
+      this.busy('cleanup', 'record');
+      return;
+    }
+    const free = await this.deps.whenMicrophoneFree(this.microphoneWaitMs);
+    if (this.disposed || this.view.step !== 'starting') return;
     if (!free) {
-      this.set({ step: 'mic-error', error: new VoiceError('recording-busy'), permission: null });
+      this.busy('microphone', 'record');
       return;
     }
     const session = this.ensureSession();
@@ -173,7 +249,8 @@ export class VoiceFlow {
     if (this.disposed) return;
     if (!started && this.view.step === 'starting') {
       const snap = session.snapshot();
-      this.set({ step: 'mic-error', error: snap.error ?? new VoiceError('recording-busy'), permission: snap.permission });
+      if (snap.state === 'failed' && snap.error) this.set({ step: 'mic-error', error: snap.error, permission: snap.permission });
+      else this.busy('microphone', 'record'); // another session held the microphone after all
     }
   }
 
@@ -182,10 +259,9 @@ export class VoiceFlow {
     if (this.view.step === 'recording' && this.view.rec.state === 'recording') void this.session?.stop('user');
   }
 
-  /** Cancel while recording: discards the audio and closes. */
-  async cancelRecording(): Promise<void> {
-    await this.session?.cancel();
-    this.close('discarded');
+  /** Cancel while recording: closes at once (discarding everything); the microphone is released in the background. */
+  cancelRecording(): void {
+    this.discard();
   }
 
   private ensureSession(): RecordingSession {
@@ -202,12 +278,17 @@ export class VoiceFlow {
       case 'requesting-permission':
       case 'starting':
       case 'recording':
-      case 'stopping':
+      case 'stopping': {
+        // Timer ticks that change nothing visible (same state, no new audio, same second) are skipped.
+        const prev = this.view.step === 'recording' ? this.view.rec : null;
+        if (prev && prev.state === rec.state && prev.capturedMs === rec.capturedMs
+          && Math.floor(prev.elapsedMs / 1000) === Math.floor(rec.elapsedMs / 1000)) return;
         this.set({ step: 'recording', rec });
         return;
+      }
       case 'recorded':
         if (rec.result) {
-          this.audio = rec.result;
+          this.audio = rec.result; // replaces any previous recording
           queueMicrotask(() => this.session?.discard()); // one copy of the audio, here
           void this.transcribe();
         }
@@ -215,14 +296,21 @@ export class VoiceFlow {
       case 'failed':
         if (rec.error) this.set({ step: 'mic-error', error: rec.error, permission: rec.permission });
         return;
+      case 'cancelled':
+        // Not the user: the app left the screen while the microphone was starting.
+        if (!this.userCancelled && this.view.step === 'recording') this.set({ step: 'interrupted' });
+        return;
       default:
-        return; // idle / cancelled: handled by the action that caused them
+        return; // idle: after discard()
     }
   }
 
   // ---- language -----------------------------------------------------------------------------
 
-  /** English or Mandarin; remembered for next time. Used by the next transcription. */
+  /**
+   * Speech recognition language (kept separate from the app's UI language so recognition can
+   * offer more languages later). Remembered; used by the next transcription.
+   */
   setLanguage(language: SpeechLanguage): void {
     if (this.view.step === 'transcribing' || language === this.language) return;
     this.language = language;
@@ -250,13 +338,18 @@ export class VoiceFlow {
     if (stop) await stop().catch(() => undefined);
   }
 
+  private isCurrent(id: number) {
+    return id === this.runId && !this.disposed;
+  }
+
   private async transcribe(): Promise<void> {
     const audio = this.audio;
     if (!audio || this.disposed) return;
     const id = ++this.runId;
+    this.backgroundedDuringRun = false;
     this.set({ step: 'transcribing', phase: this.appActive ? 'loading' : 'paused' });
-    await this.inflight.catch(() => undefined); // never overlap the previous native job
-    if (id !== this.runId || this.disposed) return;
+    await this.inflight.catch(() => undefined); // never overlap the previous run
+    if (!this.isCurrent(id)) return;
     if (!this.appActive) {
       // Never start GPU work in the background; resume when the app is active again.
       this.pausedForBackground = true;
@@ -265,30 +358,37 @@ export class VoiceFlow {
     }
     let settle!: () => void;
     this.inflight = new Promise<void>((resolve) => { settle = resolve; });
-    const { engine, manager, store, modelId } = this.deps;
+    const { manager, store, modelId } = this.deps;
+    const engine = this.engine;
     let fileName: string | null = null;
     try {
       const saved = store.save(audio.pcm, audio.format);
       fileName = saved.name;
-      if (!(engine.isLoaded() && engine.loadedModelId() === modelId)) {
-        await engine.release();
-        const uri = manager.prepareForLoad(modelId); // re-checked on disk before every load
-        if (id !== this.runId || this.disposed) return;
-        await engine.load({ modelId, modelUri: uri, useGpu: true }); // Metal, CPU fallback
-      }
-      if (id !== this.runId || this.disposed || !this.appActive) {
-        if (!this.appActive && id === this.runId) this.pausedForBackground = true;
+      await engine.ensureLoaded(modelId, () => manager.prepareForLoad(modelId), true); // Metal, CPU fallback
+      if (!this.isCurrent(id)) return;
+      if (!this.appActive) {
+        this.pausedForBackground = true;
+        this.set({ step: 'transcribing', phase: 'paused' });
         return;
       }
       this.set({ step: 'transcribing', phase: 'transcribing' });
-      const job = engine.transcribeFile(saved.uri, { language: this.language, threads: this.threads });
+      const job = engine.transcribeFile(saved.uri, {
+        language: this.language,
+        threads: this.threads,
+        // Re-checked when the job reaches the front of the engine queue, right before inference.
+        beforeStart: () => this.isCurrent(id) && this.appActive,
+      });
       this.stopCurrent = job.stop;
-      const result = await job.promise; // the native job has settled after this line
-      this.stopCurrent = null;
-      if (id !== this.runId || this.disposed) return;
+      const result = await job.promise; // the native job and its aborts have settled after this line
+      if (this.stopCurrent === job.stop) this.stopCurrent = null;
+      if (!this.isCurrent(id)) return;
       if (result.aborted) {
-        if (this.pausedForBackground) this.set({ step: 'transcribing', phase: 'paused' });
-        else this.set({ step: 'transcription-error', error: new VoiceError('transcription-failed', 'cancelled'), needsModel: false });
+        if (this.pausedForBackground || !this.appActive) {
+          this.pausedForBackground = true;
+          this.set({ step: 'transcribing', phase: 'paused' });
+        } else {
+          this.set({ step: 'transcription-error', error: new VoiceError('transcription-failed', 'cancelled'), needsModel: false });
+        }
         return;
       }
       const text = cleanTranscript(result.text);
@@ -298,13 +398,25 @@ export class VoiceFlow {
       }
       this.set({ step: 'review', text, rawText: result.text, silent: audio.silent, possibleHallucination: audio.silent || looksLikeHallucination(text) });
     } catch (e) {
-      this.stopCurrent = null;
-      if (id !== this.runId || this.disposed) return;
+      if (!this.isCurrent(id)) return;
       const error = toVoiceError(e, 'transcription-failed');
+      if (this.backgroundedDuringRun || !this.appActive) {
+        // GPU work interrupted by the background: reload the model next time and resume on return.
+        void engine.release().catch(() => undefined);
+        this.pausedForBackground = true;
+        if (this.appActive) {
+          this.pausedForBackground = false;
+          void this.transcribe();
+        } else {
+          this.set({ step: 'transcribing', phase: 'paused' });
+        }
+        return;
+      }
       const needsModel = MODEL_ERRORS.has(error.code);
       if (needsModel) this.deps.setup.markEvicted();
       this.set({ step: 'transcription-error', error, needsModel });
     } finally {
+      this.stopCurrent = null;
       // Reached only after load/transcription settled: whisper.rn no longer reads the file.
       if (fileName) {
         try { store.release(fileName); } catch { /* removed as an orphan later */ }
@@ -320,13 +432,15 @@ export class VoiceFlow {
     this.showSetup();
   }
 
-  /** From setup (model ready again) back to transcribing the kept recording. */
+  /** Transcribes the kept recording from setup (model ready again), an interruption or a microphone error. */
   transcribeKeptRecording(): void {
-    if (this.view.step === 'setup' && this.audio && this.deps.setup.snapshot().kind === 'ready') {
-      this.unsubscribeSetup?.();
-      this.unsubscribeSetup = null;
-      void this.transcribe();
-    }
+    const step = this.view.step;
+    if (!this.audio) return;
+    if (step === 'setup' && this.deps.setup.snapshot().kind !== 'ready') return;
+    if (step !== 'setup' && step !== 'interrupted' && step !== 'mic-error') return;
+    this.unsubscribeSetup?.();
+    this.unsubscribeSetup = null;
+    void this.transcribe();
   }
 
   hasKeptRecording(): boolean {
@@ -341,32 +455,36 @@ export class VoiceFlow {
   }
 
   /**
-   * Add to Dream: returns the reviewed text exactly once (null on repeated taps, empty text or
-   * any other state) and closes the flow. The caller appends it to its form.
+   * Add to dream: closes the flow with the reviewed text and returns it — exactly once (null on
+   * repeated taps, empty text or any other state).
    */
   confirm(): string | null {
-    if (this.confirmed || this.view.step !== 'review') return null;
+    if (this.view.step !== 'review') return null;
     const text = this.view.text.trim();
     if (!text) return null;
-    this.confirmed = true;
-    this.close('confirmed');
+    this.close('confirmed', text);
     return text;
   }
 
-  /** Record Again: drops the recording and transcript and starts a new recording. */
+  /** Record again: starts a new recording; the previous one stays available until replaced. */
   async recordAgain(): Promise<void> {
     const step = this.view.step;
-    if (step === 'recording' || step === 'transcribing' || step === 'closed') return;
-    this.runId++;
-    this.audio = null;
+    if (step === 'recording' || step === 'transcribing' || step === 'closed' || step === 'starting') return;
     await this.startRecording();
   }
 
-  /** Discard: drops everything and closes. Existing dream text is never touched. */
-  async discard(): Promise<void> {
-    if (this.view.step === 'recording') await this.session?.cancel();
-    if (this.view.step === 'transcribing') await this.cancelTranscription();
+  /**
+   * Discard / Cancel / Close: closes immediately (the dream text is never touched). The
+   * microphone, any transcription and the model are released by `dispose()` in the background.
+   */
+  discard(): void {
+    if (this.view.step === 'closed') return;
+    this.userCancelled = true;
+    this.runId++;
+    const stop = this.stopCurrent;
     this.close('discarded');
+    void this.session?.cancel();
+    if (stop) void stop().catch(() => undefined);
   }
 
   // ---- lifecycle ----------------------------------------------------------------------------
@@ -376,13 +494,16 @@ export class VoiceFlow {
     const wasActive = this.appActive;
     // Only the background stops GPU work; "inactive" (permission prompt, Control Center, a banner) does not.
     this.appActive = state !== 'background';
-    this.session?.handleAppState(state); // recording stops (and keeps its audio) in the background
     if (state === 'background' && this.view.step === 'transcribing' && this.view.phase !== 'paused') {
+      this.backgroundedDuringRun = true;
       this.pausedForBackground = true;
       const stop = this.stopCurrent;
       this.set({ step: 'transcribing', phase: 'paused' });
-      if (stop) void stop().catch(() => undefined);
+      if (stop) void stop().catch(() => undefined); // the engine queue holds the next job until this abort ran
     }
+    // A recording stops (keeping its audio) in the background; a starting microphone is cancelled.
+    this.session?.handleAppState(state);
+    // Only transcription resumes on return — the microphone never starts by itself.
     if (this.appActive && !wasActive && this.pausedForBackground && this.audio && !this.disposed) {
       this.pausedForBackground = false;
       void this.transcribe();
@@ -390,9 +511,9 @@ export class VoiceFlow {
   }
 
   /**
-   * Closes the flow (sheet dismissed, confirmed or discarded): stops the microphone and any
+   * Releases everything (call when the sheet unmounts): stops the microphone and any
    * transcription, then — once native work has settled — releases the temporary file and the
-   * model's memory. Reopening the flow waits for this.
+   * model's memory. Reopening the flow waits for this (bounded, then a busy state).
    */
   dispose(): Promise<void> {
     if (this.disposed) return pendingTeardown;
@@ -405,24 +526,24 @@ export class VoiceFlow {
     this.stopCurrent = null;
     const session = this.session;
     const inflight = this.inflight;
-    const { engine } = this.deps;
+    const engine = this.engine;
     const teardown = (async () => {
       if (stop) await stop().catch(() => undefined);
       await Promise.all([session?.dispose().catch(() => undefined), inflight.catch(() => undefined)]);
-      try { await engine.release(); } catch { /* busy elsewhere; released on its next load */ }
+      await engine.release().catch(() => undefined); // queued after any job still running
     })();
     pendingTeardown = Promise.all([pendingTeardown, teardown]).then(() => undefined);
     this.listeners.clear();
     return teardown;
   }
 
-  private close(reason: 'confirmed' | 'discarded') {
+  private close(reason: 'confirmed' | 'discarded', text?: string) {
     this.audio = null;
-    this.set({ step: 'closed', reason });
+    this.set(text === undefined ? { step: 'closed', reason } : { step: 'closed', reason, text });
   }
 
   private set(view: VoiceView) {
-    if (this.view.step === 'closed' && view.step !== 'closed') return;
+    if (this.view.step === 'closed') return; // closed is final
     this.view = view;
     this.emit();
   }

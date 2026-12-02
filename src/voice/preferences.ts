@@ -14,12 +14,15 @@ export function parseVoiceLanguage(value: string | null | undefined): SpeechLang
   return value === 'en' || value === 'zh' ? value : null;
 }
 
-/** Reads the remembered language; anything missing, unknown or unreadable falls back to English. */
-export async function loadVoiceLanguage(storage: KeyValueStorage): Promise<SpeechLanguage> {
+/**
+ * Reads the remembered speech language; anything missing, unknown or unreadable falls back to
+ * `fallback` (English unless the caller passes the language that follows the app language).
+ */
+export async function loadVoiceLanguage(storage: KeyValueStorage, fallback: SpeechLanguage = DEFAULT_VOICE_LANGUAGE): Promise<SpeechLanguage> {
   try {
-    return parseVoiceLanguage(await storage.getItem(VOICE_LANGUAGE_KEY)) ?? DEFAULT_VOICE_LANGUAGE;
+    return parseVoiceLanguage(await storage.getItem(VOICE_LANGUAGE_KEY)) ?? fallback;
   } catch {
-    return DEFAULT_VOICE_LANGUAGE;
+    return fallback;
   }
 }
 

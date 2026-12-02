@@ -1,6 +1,51 @@
 # Voice recording MVP — iPhone test guide (Milestone 3)
 
-Status: implemented and validated in code; **not yet tested on the iPhone**.
+Status: Milestone 3 first device QA 64/70 passed (5 failed, 1 not tested). Milestone 3.1 fixes are
+implemented and validated in code; **the focused retest below has not been run yet**.
+
+## Milestone 3.1 focused retest
+
+Setup: pull `feature/voice-to-text`, `npx expo start --dev-client`, reload (no Mac rebuild). Keep
+Small downloaded unless a step says otherwise.
+
+Previously failed
+R1. Quick Record › Speak › record 3–5 s › **Cancel** → the voice screen closes immediately, back on
+    the dream form; text, title, moods unchanged; microphone indicator disappears. Repeat with the
+    ✕ button and (if available) a swipe/back gesture.
+R2. Record › Finish › tap **Cancel** while "Turning your words into text…" → "Transcription stopped"
+    → **Try again** → the same recording is transcribed (no new recording, no "stopped" again).
+R3. As R2, but after Cancel tap **Record again** → "Getting ready…" for at most a moment, then
+    recording starts; finish → the new recording is transcribed (not the old one).
+R4. Recording › swipe home after 3–5 s › wait 5 s › return → transcription runs and the review
+    appears; the microphone did not restart by itself.
+R5. Finish recording › while transcribing swipe home › wait 5 s › return → "Paused", then it
+    continues by itself and shows the review (no "stopped" or error screen).
+
+New checks
+R6. Tap Speak and swipe home immediately (before the timer starts) › return → "Recording didn't
+    start" with Start recording / Back to writing; nothing records until you tap.
+R7. Close the voice screen during transcription and tap Speak again right away → "Getting ready…",
+    then recording; if the previous cleanup takes too long, "Still finishing the last recording"
+    with Try again / Close (no crash, no overlapping recording).
+R8. Rapidly swipe home and back 3–4 times during transcription → exactly one review appears.
+R9. Background during "Preparing voice recognition…" (first transcription after opening the app) →
+    returns to "Paused", then completes.
+R10. Add to dream → text appended once (try tapping repeatedly); draft saved; Discard/✕ leave the
+     dream untouched.
+
+Language and UI
+R11. Profile › Language › 简体中文 → open Speak: all voice text, buttons, errors and VoiceOver labels
+     are Chinese; no English / 中文 selector on the recording screen; speaking Chinese is
+     transcribed as Chinese (script may be Traditional — conversion is pending). Switch back to
+     English and repeat with English speech.
+R12. Fresh install or deleted model: setup shows "Enable voice recording", "Download · 190 MB",
+     free space in GB (e.g. "69.2 GB available"), Maybe later; progress, cancel, retry and
+     Continue writing still work.
+R13. Recording: timer reads 00:01, 00:02 …; the waveform follows your voice, settles flat in
+     silence, and looks smooth; with Settings › Accessibility › Reduce Motion on it updates without
+     gliding. Finish/Cancel reachable; 60 s limit still stops automatically.
+R14. Regression: Quick/Detailed Record without voice, draft recovery, Edit, Delete, Calendar, card
+     reveal and Collection behave as before.
 
 ## Setup
 - No Mac rebuild: Milestone 3 is JavaScript only and uses native code already in the Milestone 1
@@ -17,8 +62,8 @@ Record (Quick or Detailed) › **Speak** (under the dream text) opens the voice 
    **Download** / **Maybe later**. During the download: real MB progress, **Continue writing**
    (closes the sheet; the download keeps going) and **Cancel download**. Then "Checking the
    download…" (SHA-256) → "Voice recording is ready" → **Start recording**.
-3. Recording: English / 中文 (remembered), live waveform, timer (up to 1:00), **Finish recording**,
-   **Cancel**.
+3. Recording: language follows Profile › Language; live waveform, timer (00:00 up to 01:00),
+   **Finish recording**, **Cancel**.
 4. After Finish: "Loading the voice model…" → "Transcribing on this iPhone…" (breathing glow, no
    percentage) → review.
 5. Review: edit the text → **Add to dream** (appends a new paragraph), **Record again**,

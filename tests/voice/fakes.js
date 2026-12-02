@@ -33,9 +33,16 @@ function fakeModelFs(o = {}) {
     files, log, free: o.free ?? 10e9, failDownload: false, delayMs: o.delayMs ?? 2, hash: o.hash, holdDownload: false, release: null,
     held: false,
     heldWaiters: [],
-    /** Resolves once a download with `holdDownload` is paused at its hold point (after 2 of 4 progress steps). */
-    whenHeld() {
-      return fs.held ? Promise.resolve() : new Promise((r) => fs.heldWaiters.push(r));
+    /**
+     * Resolves once a download with `holdDownload` is paused at its hold point (after 2 of 4
+     * progress steps). Bounded: rejects with a clear message after `timeoutMs`.
+     */
+    whenHeld(timeoutMs = 5000) {
+      if (fs.held) return Promise.resolve();
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`fake download did not reach its hold point within ${timeoutMs} ms`)), timeoutMs);
+        fs.heldWaiters.push(() => { clearTimeout(timer); resolve(); });
+      });
     },
     ensureDir() {},
     exists: (n) => files.has(n),
@@ -124,9 +131,11 @@ function fakeEngine(o = {}) {
     isLoaded: () => e.loaded !== null,
     loadedModelId: () => e.loaded,
     async release() { if (e.busy) throw Object.assign(new Error('busy'), { code: 'engine-busy' }); e.log.push('release'); e.loaded = null; },
+    loadGate: null,
     async load({ modelId, modelUri, useGpu }) {
       e.log.push(`load ${modelId} gpu=${useGpu} ${modelUri}`);
-      if (e.failLoad) throw e.failLoad;
+      if (e.loadGate) await e.loadGate.promise;
+      if (e.failLoad) { const f = e.failLoad; if (e.failLoadOnce) e.failLoad = null; throw f; }
       e.loaded = modelId;
       return { modelId, gpu: true, gpuUnavailableReason: null, loadMs: 5 };
     },
@@ -162,4 +171,51 @@ function memoryStorage() {
   return { map, async getItem(k) { return map.has(k) ? map.get(k) : null; }, async setItem(k, v) { map.set(k, v); }, async removeItem(k) { map.delete(k); } };
 }
 
-module.exports = { sleep, flush, waitFor, gate, fakeModelFs, fakeRecordingFs, fakeDriver, fakeEngine, memoryStorage };
+/**
+ * Engine with whisper.rn 0.7.4's native abort semantics: `stop()` asks the context to abort
+ * whichever job is *active when the abort runs* (not only its own job), and the abort runs on
+ * a pool thread — here when `abortGate` opens (immediately when there is none). Starting a job
+ * while another is active throws, like the native "Context is already transcribing".
+ */
+function whisperLikeEngine(o = {}) {
+  const e = {
+    log: [], loaded: null, active: null, jobs: 0, text: o.text ?? 'A quiet garden.', abortGate: null,
+    isAvailable: () => true,
+    isLoaded: () => e.loaded !== null,
+    loadedModelId: () => e.loaded,
+    name: 'whisper-like', version: null,
+    async release() { if (e.active) throw new Error('busy'); e.loaded = null; e.log.push('release'); },
+    async load({ modelId }) { if (e.active) throw new Error('busy'); e.loaded = modelId; e.log.push('load ' + modelId); return { modelId, gpu: true, gpuUnavailableReason: null, loadMs: 1 }; },
+    async bench() { throw new Error('unused'); },
+    transcribeFile(uri, options) {
+      if (e.active) { e.log.push('OVERLAP'); throw new Error('Context is already transcribing'); }
+      const n = ++e.jobs;
+      let settle;
+      const promise = new Promise((resolve) => { settle = resolve; });
+      const job = {
+        n, aborted: false, done: false,
+        finish(aborted = false) {
+          if (job.done) return;
+          job.done = true;
+          if (e.active === job) e.active = null;
+          e.log.push(`job${n}-${aborted ? 'aborted' : 'done'}`);
+          settle({ text: aborted ? '' : `${e.text} #${n}`, language: options.language, segments: [], elapsedMs: 5, aborted });
+        },
+      };
+      e.active = job;
+      e.log.push(`job${n}-start ${options.language}`);
+      if (o.autoFinish) setImmediate(() => job.finish(false));
+      return {
+        promise,
+        stop: () => {
+          e.log.push(`abort-requested(job${n})`);
+          const run = () => { const target = e.active; if (target) { e.log.push(`abort-hits-job${target.n}`); target.finish(true); } };
+          return (e.abortGate ? e.abortGate.promise : Promise.resolve()).then(run);
+        },
+      };
+    },
+  };
+  return e;
+}
+
+module.exports = { sleep, flush, waitFor, gate, whisperLikeEngine, fakeModelFs, fakeRecordingFs, fakeDriver, fakeEngine, memoryStorage };

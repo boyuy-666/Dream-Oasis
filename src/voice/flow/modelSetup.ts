@@ -20,7 +20,7 @@ export type ModelSetupState =
   | { kind: 'verifying' }
   | { kind: 'failed'; error: VoiceError; reason: SetupReason };
 
-export type SetupManager = Pick<ModelManager, 'status' | 'download' | 'verify' | 'reconcile' | 'availableBytes' | 'isDownloading'>;
+export type SetupManager = Pick<ModelManager, 'status' | 'download' | 'verify' | 'reconcile' | 'availableBytes' | 'isDownloading'> & Partial<Pick<ModelManager, 'watch'>>;
 
 export class ModelSetup {
   readonly modelId: WhisperModelId;
@@ -29,6 +29,8 @@ export class ModelSetup {
   private state: ModelSetupState = { kind: 'checking' };
   private job: { cancel(): void } | null = null;
   private verifying = false;
+  /** True while our own `manager.download()` call is starting (its first events are ours, not foreign). */
+  private starting = false;
   private lastReason: SetupReason = 'missing';
   private listeners = new Set<(s: ModelSetupState) => void>();
 
@@ -36,6 +38,14 @@ export class ModelSetup {
     this.manager = manager;
     this.modelId = modelId;
     this.bytes = getModelSpec(modelId).bytes;
+    // Mirror a download of this model started elsewhere (development Voice Lab): show its real
+    // progress, and re-check the disk when it ends.
+    manager.watch?.((id, status) => {
+      if (id !== this.modelId || this.job || this.verifying || this.starting) return;
+      if (status === null) void this.check();
+      else if (status.state === 'downloading') this.set({ kind: 'downloading', bytesWritten: status.bytesWritten, totalBytes: status.totalBytes });
+      else if (status.state === 'verifying') this.set({ kind: 'verifying' });
+    });
   }
 
   snapshot(): ModelSetupState {
@@ -93,7 +103,9 @@ export class ModelSetup {
   /** Starts the download (after the user confirmed). No-op while one is running or the model is ready. */
   startDownload(): void {
     if (this.job || this.verifying || this.state.kind === 'ready') return;
+    if (this.manager.isDownloading(this.modelId)) return; // started elsewhere: mirrored via watch()
     let job: ReturnType<SetupManager['download']>;
+    this.starting = true;
     try {
       job = this.manager.download(this.modelId, (s) => {
         if (this.job !== job) return;
@@ -101,10 +113,12 @@ export class ModelSetup {
         else if (s.state === 'verifying') this.set({ kind: 'verifying' });
       });
     } catch (e) {
+      this.starting = false;
       this.set({ kind: 'failed', error: toVoiceError(e, 'download-failed'), reason: this.lastReason });
       return;
     }
     this.job = job;
+    this.starting = false;
     this.set({ kind: 'downloading', bytesWritten: 0, totalBytes: this.bytes });
     job.promise.then(
       () => {

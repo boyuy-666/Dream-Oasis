@@ -4,6 +4,9 @@ import { createExpoAudioCaptureDriver } from './audio/expoAudioCapture';
 import { createExpoRecordingFileSystem } from './audio/expoRecordingFileSystem';
 import { RecordingStore } from './audio/recordingFiles';
 import { RecordingSession, whenMicrophoneFree } from './audio/recordingSession';
+import { speechLanguageForLocale } from '../i18n/locale';
+import { getAppLocale } from '../i18n/localeStore';
+import { serialEngine } from './engine/serialEngine';
 import { WhisperEngine } from './engine/whisperEngine';
 import type { SpeechEngine } from './engine/types';
 import { ModelSetup } from './flow/modelSetup';
@@ -22,9 +25,12 @@ export function getModelManager(): ModelManager {
   return manager;
 }
 
-/** App-wide speech engine (one loaded model at a time). */
+/**
+ * App-wide speech engine (one loaded model at a time). Every operation — from voice sheets and
+ * the Voice Lab alike — runs on one serial queue, so loads, jobs, aborts and releases never overlap.
+ */
 export function getSpeechEngine(): SpeechEngine {
-  if (!engine) engine = new WhisperEngine();
+  if (!engine) engine = serialEngine(new WhisperEngine());
   return engine;
 }
 
@@ -53,5 +59,7 @@ export function createVoiceFlow(): VoiceFlow {
     storage: AsyncStorage,
     whenMicrophoneFree,
     modelId: PRODUCTION_MODEL_ID,
+    // Speech recognition follows the app language unless a speech language was stored.
+    defaultLanguage: () => speechLanguageForLocale(getAppLocale()),
   });
 }
