@@ -394,11 +394,15 @@ function EditForm({ dream }: { dream: Dream }) {
   );
 }
 
+/** Height of the gradient above the save bar (it covers the end of the scroll view). */
+const SAVE_FADE = 28;
+
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   center: { alignItems: 'center', justifyContent: 'center', gap: spacing.md, paddingHorizontal: spacing.lg },
   flex: { flex: 1 },
-  content: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xl, gap: 22 },
+  // Keep the last row fully above the save bar's fade (same as Record).
+  content: { paddingHorizontal: spacing.lg, paddingBottom: SAVE_FADE + spacing.lg, gap: 22 },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
   cancel: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44 },
   idChip: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 14, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border },
@@ -416,6 +420,6 @@ const styles = StyleSheet.create({
   scaleOn: { backgroundColor: colors.mothPaper, borderColor: colors.mothPaper },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 52 },
   saveBar: { paddingHorizontal: spacing.lg, paddingTop: 10, gap: 8, backgroundColor: colors.bg },
-  saveFade: { position: 'absolute', left: 0, right: 0, top: -28, height: 28 },
+  saveFade: { position: 'absolute', left: 0, right: 0, top: -SAVE_FADE, height: SAVE_FADE },
   errorRow: { flexDirection: 'row', gap: 8, alignItems: 'flex-start' },
 });

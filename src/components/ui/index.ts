@@ -1,5 +1,6 @@
 export * from './AppText';
 export * from './Art';
+export * from './BalancedText';
 export * from './Button';
 export * from './CalendarGrid';
 export * from './Chip';

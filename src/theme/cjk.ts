@@ -132,3 +132,20 @@ export function childrenText(children: unknown): string {
   if (Array.isArray(children)) return children.map((c) => (typeof c === 'string' || typeof c === 'number' ? String(c) : '')).join('');
   return '';
 }
+
+/**
+ * The text that decides a text input's typography: its content once it has any visible
+ * characters, otherwise its placeholder (an empty controlled input shows the placeholder, so a
+ * Chinese placeholder must get the Chinese typography). Only used for the decision — the value
+ * itself is never changed or trimmed.
+ */
+export function inputTypographyText(value: string | null | undefined, placeholder: string | null | undefined): string {
+  return value && value.trim() ? value : placeholder ?? '';
+}
+
+/**
+ * Chinese/Japanese/Korean size for dream-writing inputs (multiline): one consistent 17 pt for the
+ * placeholder and the text, so the font never changes size on the first keystroke. Single-line
+ * inputs follow cjkFontSize (16 → 15).
+ */
+export const CJK_DREAM_INPUT_SIZE = 17;

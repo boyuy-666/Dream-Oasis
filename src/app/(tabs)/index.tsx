@@ -1,10 +1,10 @@
 import { useRouter } from 'expo-router';
 import React, { useMemo } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { BRAND_EMBLEM, renderCtaArt, renderHomeDecor } from '@/art/botanical';
 import { CardBack } from '@/components/card';
-import { AppText, Art, Button, DreamRow, GlassCard, StatTile, Screen } from '@/components/ui';
+import { AppText, Art, BalancedText, Button, DreamRow, GlassCard, StatTile, Screen } from '@/components/ui';
 import { firstSentence } from '@/i18n/domain';
 import { useI18n } from '@/i18n/useI18n';
 import { useDreams } from '@/store/DreamsContext';
@@ -13,6 +13,10 @@ import { hasCJK } from '@/theme/cjk';
 import { fmtRelative, fmtTime, fmtWeekday, greetingKey } from '@/utils/dates';
 import { toDreamViews } from '@/utils/dreamView';
 import { dreamStats } from '@/utils/stats';
+
+/** CTA card horizontal padding, and the room kept clear for its artwork (bloom + 8 pt margin). */
+const CTA_PAD_X = 20;
+const CTA_ART_CLEAR = 60;
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -25,6 +29,12 @@ export default function HomeScreen() {
   const quote = views.find((v) => v.rarity === 'legendary') ?? latest;
   const decorXml = useMemo(() => renderHomeDecor(), []);
   const ctaXml = useMemo(() => renderCtaArt(), []);
+  const { width } = useWindowDimensions();
+  // Chinese CTA copy may use the width up to the artwork's bloom and leaves: the art box is
+  // 150 pt wide at right −10, its solid shapes start ≈ 51 pt from the card's right edge, and
+  // they sit at the heading's height — so the column ends ≥ 8 pt clear of them (262 pt on a
+  // 390 pt-wide iPhone instead of 220). English keeps its designed 220 pt column.
+  const ctaCopyWidth = locale === 'zh-Hans' ? Math.max(220, width - spacing.lg * 2 - CTA_PAD_X - CTA_ART_CLEAR) : 220;
 
   return (
     <Screen decor={<View pointerEvents="none" style={styles.decor}><Art xml={decorXml} /></View>}>
@@ -44,7 +54,7 @@ export default function HomeScreen() {
           {t.home[greetingKey()]}{locale === 'zh-Hans' ? '，' : ','}{'\n'}
           <AppText variant="hero" color={colors.nightBloom} style={{ fontFamily: fonts.displayItalic }}>{t.home.dreamer}</AppText>
         </AppText>
-        <AppText color={colors.textSecondary} style={styles.lede}>{t.home.lede}</AppText>
+        <BalancedText color={colors.textSecondary} style={styles.lede}>{t.home.lede}</BalancedText>
       </View>
 
       {latest && (
@@ -63,12 +73,12 @@ export default function HomeScreen() {
 
       <View style={styles.cta}>
         <View pointerEvents="none" style={styles.ctaArt}><Art xml={ctaXml} /></View>
-        <View style={styles.ctaCopy}>
+        <View style={[styles.ctaCopy, { maxWidth: ctaCopyWidth }]}>
           <AppText variant="label" color={colors.textSecondary}>{t.home.beforeItFades}</AppText>
-          {/* Chinese: 21 pt keeps the 10-glyph question on one line inside the 220 pt column, clear of the artwork;
-              Medium like the other section headings of that size. */}
-          <AppText style={styles.ctaTitle} cjkSize={21} cjkWeight="500">{t.home.ctaTitle}</AppText>
-          <AppText variant="small" color={colors.textSecondary}>{t.home.ctaBody}</AppText>
+          {/* Chinese: 19.5 pt Medium in the wider column — one line at the standard text size; if it
+              wraps (larger accessibility sizes), it breaks naturally as 昨夜给你 / 留下了什么？. */}
+          <BalancedText style={styles.ctaTitle} cjkSize={19.5} cjkWeight="500">{t.home.ctaTitle}</BalancedText>
+          <BalancedText variant="small" color={colors.textSecondary}>{t.home.ctaBody}</BalancedText>
         </View>
         <Button label={t.home.recordDream} icon="pen" onPress={() => router.push('/record')} />
         <Pressable onPress={() => router.push({ pathname: '/record', params: { mode: 'detailed' } })} style={styles.alt} hitSlop={6} accessibilityRole="button">
@@ -124,9 +134,9 @@ const styles = StyleSheet.create({
   latestBody: { flex: 1, minWidth: 0, gap: 3 },
   latestTitle: { fontFamily: fonts.display, fontSize: 21, lineHeight: 24, color: colors.text },
   pill: { minHeight: 36, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: colors.glowA16, justifyContent: 'center' },
-  cta: { overflow: 'hidden', paddingHorizontal: 20, paddingTop: 22, paddingBottom: 14, borderRadius: radius.xl, backgroundColor: '#1C2823', borderWidth: 1, borderColor: colors.border, gap: 16 },
+  cta: { overflow: 'hidden', paddingHorizontal: CTA_PAD_X, paddingTop: 22, paddingBottom: 14, borderRadius: radius.xl, backgroundColor: '#1C2823', borderWidth: 1, borderColor: colors.border, gap: 16 },
   ctaArt: { position: 'absolute', right: -10, top: -6, width: 150, height: 170 },
-  ctaCopy: { gap: 8, maxWidth: 220 },
+  ctaCopy: { gap: 8 },
   ctaTitle: { fontFamily: fonts.display, fontSize: 26, lineHeight: 28, color: colors.text },
   alt: { alignSelf: 'center', minHeight: 32, justifyContent: 'center' },
   underline: { textDecorationLine: 'underline', textDecorationColor: colors.borderStrong },

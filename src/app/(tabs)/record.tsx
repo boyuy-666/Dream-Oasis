@@ -30,6 +30,8 @@ const words = (text: string) => (text.trim().match(/[\u3400-\u9FFF\uF900-\uFAFF]
 /** The mood validation message in the UI language. */
 const moodErrorRef = (problem: string): MessageRef => (problem === EMPTY_MOODS_ERROR ? (m) => m.moods.chooseOne : (m) => m.moods.invalid);
 const wait = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
+/** Height of the gradient above the save bar (it covers the end of the scroll view). */
+const SAVE_FADE = 28;
 
 /** Subtle auto-save state next to the "New dream" label. */
 function DraftStatusLine({ status }: { status: DraftStatus }) {
@@ -260,11 +262,11 @@ export default function RecordScreen() {
               hitSlop={4}
             >
               <Icon name="mic" size={15} color={colors.glow} />
-              <AppText variant="caption" color={colors.text} style={{ fontFamily: fonts.bodySemibold }}>{vt.speak}</AppText>
+              <AppText variant="caption" color={colors.text} style={{ fontFamily: fonts.bodySemibold }} cjkSize={12.5} cjkWeight="500">{vt.speak}</AppText>
             </Pressable>
             <Pressable style={styles.sample} onPress={() => { setForm((f) => ({ ...f, text: t.record.sampleText, title: f.title || t.record.sampleTitle })); setError(null); }} accessibilityRole="button" hitSlop={4}>
               <Icon name="sparkle" size={14} color={colors.glow} />
-              <AppText variant="caption" color={colors.textSecondary}>{t.record.useSample}</AppText>
+              <AppText variant="caption" color={colors.textSecondary} cjkSize={12.5}>{t.record.useSample}</AppText>
             </Pressable>
           </View>
           <AppText variant="caption" color={colors.textMuted}>{t.record.words(count)}</AppText>
@@ -315,7 +317,7 @@ export default function RecordScreen() {
               <AppText variant="label" color={colors.textSecondary}>{t.record.newDream}</AppText>
               <DraftStatusLine status={draft.status} />
             </View>
-            <AppText variant="title">{t.record.heading}</AppText>
+            <AppText variant="title" cjkSize={24}>{t.record.heading}</AppText>
           </View>
 
           <Segmented
@@ -440,7 +442,9 @@ export default function RecordScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1 },
-  content: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xl, gap: 22 },
+  // The save bar's fade overlaps the end of the scroll view: keep the last row (More / expanded
+  // moods, or the lucid switch) fully above it and tappable when scrolled to the end.
+  content: { paddingHorizontal: spacing.lg, paddingBottom: SAVE_FADE + spacing.lg, gap: 22 },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
   cancel: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44 },
   dateChip: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36, paddingHorizontal: 14, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border },
@@ -462,6 +466,6 @@ const styles = StyleSheet.create({
   scaleOn: { backgroundColor: colors.mothPaper, borderColor: colors.mothPaper },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 52 },
   saveBar: { paddingHorizontal: spacing.lg, paddingTop: 10, gap: 8, backgroundColor: colors.bg },
-  saveFade: { position: 'absolute', left: 0, right: 0, top: -28, height: 28 },
+  saveFade: { position: 'absolute', left: 0, right: 0, top: -SAVE_FADE, height: SAVE_FADE },
   errorRow: { flexDirection: 'row', gap: 8, alignItems: 'flex-start' },
 });

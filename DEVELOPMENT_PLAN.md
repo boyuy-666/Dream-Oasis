@@ -357,6 +357,25 @@ Milestone 3.2 iPhone checklist: 71/71 passed (reported by the product owner, Dec
   titles, dream card titles), body and Reflection; Medium for section headings, the Garden feature
   heading and buttons; Semibold only for deliberate emphasis. Japanese/Korean weights unchanged.
 
+Device-driven corrections (after the owner's iPhone screenshots; the 30 pt Regular greeting is kept)
+- Garden CTA: on the iPhone the 21 pt heading still wrapped as 昨夜给你留下了什 / 么？ (the width
+  estimate did not match the device). Chinese now uses 19.5 pt Medium in a column widened up to
+  the artwork (window − 128 pt: 262 pt on a 390 pt-wide iPhone; English keeps 220 pt). Short catalogue
+  texts carry a natural break hint (`BREAK_HINT`); `BalancedText` breaks there only if the device
+  wraps the text (昨夜给你 / 留下了什么？; the intro and CTA body break between sentences).
+- TextField placeholder bug: `input.value ?? input.placeholder` never used the placeholder for an
+  empty controlled input (`''` is not nullish), so Chinese placeholders got the Latin serif. Now
+  `inputTypographyText` (placeholder while empty/whitespace, else content); Chinese dream inputs
+  use one consistent 17 pt for placeholder and text (separate placeholder styling would switch
+  styles on the first keystroke); single-line inputs 15 pt.
+- Record (Chinese): heading 24 pt, Quick/Detailed labels 14 pt Medium, Speak / sample actions
+  12.5 pt; the end of the scroll view now clears the 28 pt save-bar fade by 24 pt (was 4 pt), so
+  More and the expanded moods scroll fully into view (also in Edit; both languages).
+- Date picker (Chinese): title 22, month 18, selected-date subtitle 13, weekday labels 12, rows
+  46 pt (was 50; ≥ 44 pt touch targets); the panel scrolls if it cannot fit (small screens,
+  large text). English picker and the Dream Calendar unchanged.
+- Tests: 351 (345 + 6: input typography source, break hints, CTA geometry, Record, date picker).
+
 Next: visual retest of Milestone 3.2.1 · Voice Lab archive/removal (separate cleanup
 commit after device acceptance) · long recordings (towards 10 minutes) · unconfirmed transcript
 recovery · performance testing.

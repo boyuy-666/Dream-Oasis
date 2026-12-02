@@ -536,12 +536,13 @@ describe('Milestone 3.2.1 CJK visual polish', () => {
     // Changed in the Milestone 3.2.1 final refinement: large Chinese headings are Regular (was Medium).
     assert.equal(first.fontWeight, '400', 'regular weight for large Chinese headings');
   });
-  test('CV4 Garden CTA heading fits on one line in its 220 pt column; Collection title is one line', () => {
+  // Changed in the Milestone 3.2.1 device corrections: on the iPhone the 21 pt heading still wrapped
+  // in the 220 pt column; Chinese now uses 19.5 pt in a column widened up to the artwork (DC4).
+  test('CV4 Garden CTA heading (Chinese 19–20 pt, balanced if it wraps); Collection title is one line', () => {
     const garden = fs.readFileSync(repo('src', 'app', '(tabs)', 'index.tsx'), 'utf8');
     const ctaSize = Number(/styles\.ctaTitle\} cjkSize=\{(\d+(?:\.\d+)?)\}/.exec(garden)[1]);
-    const ctaWidth = Number(/ctaCopy: \{[^}]*maxWidth: (\d+)/.exec(garden)[1]);
-    assert.ok(estimateTextWidth(MESSAGES[ZH].home.ctaTitle, ctaSize) <= ctaWidth - 8, '昨夜给你留下了什么？ stays on one line');
-    within(ctaSize, 20, 24, 'feature heading');
+    within(ctaSize, 19, 20, 'Chinese CTA heading');
+    assert.match(garden, /<BalancedText style=\{styles\.ctaTitle\}/, 'wraps only at its natural break');
     assert.ok(!MESSAGES[ZH].collection.title.includes('\n'), 'no forced line break');
     const collection = fs.readFileSync(repo('src', 'app', '(tabs)', 'collection.tsx'), 'utf8');
     const titleSize = Number(/t\.collection\.title/.test(collection) && /variant="title" cjkSize=\{(\d+)\}/.exec(collection)[1]);
@@ -595,7 +596,7 @@ describe('Milestone 3.2.1 CJK visual polish', () => {
     assert.equal(zh(type.heading, CJK_VARIANT_WEIGHT.heading), '500');
     assert.equal(zh(type.button, CJK_VARIANT_WEIGHT.button), '500');
     const garden = fs.readFileSync(repo('src', 'app', '(tabs)', 'index.tsx'), 'utf8');
-    assert.match(garden, /styles\.ctaTitle\} cjkSize=\{21\} cjkWeight="500"/, 'Garden feature heading: Medium');
+    assert.match(garden, /styles\.ctaTitle\} cjkSize=\{19\.5\} cjkWeight="500"/, 'Garden feature heading: Medium');
     // Semibold remains for deliberate emphasis; nothing heavier.
     assert.equal(zh(type.bodyStrong), '600');
     assert.equal(zh({ fontFamily: fonts.bodyBold, fontSize: 16 }), '600');
@@ -615,3 +616,108 @@ describe('Milestone 3.2.1 CJK visual polish', () => {
     assert.match(appText, /script \? cjkTextStyle\(.*cjkWeight \?\? CJK_VARIANT_WEIGHT\[variant\]\) : base/, 'weights only change CJK text');
   });
 });
+
+describe('Milestone 3.2.1 device corrections', () => {
+  const { inputTypographyText, cjkDominantScript: dominant, CJK_DREAM_INPUT_SIZE } = require('@/theme/cjk');
+  const { BREAK_HINT, applyBreakHints, hasBreakHints, stripBreakHints } = require('@/i18n/lineBreak');
+  const { estimateTextWidth } = require('@/components/card/cardLayout');
+  const read = (...p) => fs.readFileSync(repo(...p), 'utf8');
+  const zhPlaceholder = MESSAGES[ZH].record.heroPlaceholder;
+  const enPlaceholder = MESSAGES.en.record.heroPlaceholder;
+
+  test('DC1 an empty input takes its typography from the placeholder; a non-empty one from its content', () => {
+    assert.equal(inputTypographyText('', zhPlaceholder), zhPlaceholder, 'empty string is not nullish: still the placeholder');
+    assert.equal(inputTypographyText(undefined, zhPlaceholder), zhPlaceholder);
+    assert.equal(inputTypographyText(null, zhPlaceholder), zhPlaceholder);
+    assert.equal(inputTypographyText('  \n ', zhPlaceholder), zhPlaceholder, 'whitespace has no script');
+    assert.equal(inputTypographyText('我梦见了花园', enPlaceholder), '我梦见了花园');
+    assert.equal(inputTypographyText('I dreamed', zhPlaceholder), 'I dreamed');
+    assert.equal(inputTypographyText('', undefined), '');
+    const value = '  我梦见了  ';
+    inputTypographyText(value, zhPlaceholder);
+    assert.equal(value, '  我梦见了  ', 'content is only read, never trimmed or changed');
+  });
+  test('DC2 Chinese placeholder, English placeholder, Chinese, English and mixed input', () => {
+    const style = (value, placeholder) => dominant(inputTypographyText(value, placeholder));
+    assert.equal(style('', zhPlaceholder), 'zh', 'Chinese placeholder → Chinese typography');
+    assert.equal(style('', enPlaceholder), null, 'English placeholder → unchanged Latin typography');
+    assert.equal(style('我昨晚梦见了一座湖底的图书馆', enPlaceholder), 'zh', 'Chinese input in the English UI');
+    assert.equal(style('I was swimming in a quiet lake', zhPlaceholder), null, 'English input stays Latin in the Chinese UI');
+    assert.equal(style('我梦见了 Starbucks 里的灯', zhPlaceholder), 'zh', 'mixed, mostly Chinese');
+    assert.equal(style('I met 小林 at the station last night', zhPlaceholder), null, 'mixed, mostly English');
+    // Dream-writing inputs: one consistent 17 pt for placeholder and text; single-line fields 15 pt.
+    assert.equal(CJK_DREAM_INPUT_SIZE, 17);
+    const hero = cjkTextStyle({ fontFamily: fonts.display, fontSize: 21, lineHeight: 30 }, 'paragraph', 'zh', CJK_DREAM_INPUT_SIZE);
+    assert.equal(hero.fontSize, 17);
+    assert.equal(hero.fontFamily, 'PingFang SC');
+    assert.equal(cjkTextStyle({ fontFamily: fonts.body, fontSize: 16 }, 'ui').fontSize, 15, 'title input ≈ 15 pt');
+    const field = read('src', 'components', 'ui', 'TextField.tsx');
+    assert.match(field, /inputStyle\(inputTypographyText\(input\.value, input\.placeholder\), multiline, hero\)/);
+    assert.doesNotMatch(field, /input\.value \?\? input\.placeholder/, 'the nullish-coalescing bug is gone');
+    assert.match(field, /multiline \? CJK_DREAM_INPUT_SIZE : undefined/);
+  });
+  test('DC3 preferred break hints sit at natural points and never change the text', () => {
+    const zh = MESSAGES[ZH].home;
+    assert.equal(applyBreakHints(zh.ctaTitle), '昨夜给你\n留下了什么？', 'never an isolated 么？');
+    assert.equal(applyBreakHints(zh.lede), '在你沉睡时，花园悄悄生长。\n趁记忆还清晰，把梦写下来吧。');
+    assert.equal(applyBreakHints(zh.ctaBody), '大多数梦会在醒来几分钟内淡去。\n写下几句就够了。');
+    for (const k of ['ctaTitle', 'lede', 'ctaBody']) {
+      assert.equal(zh[k].split(BREAK_HINT).length, 2, `${k}: one hint`);
+      assert.ok(!stripBreakHints(zh[k]).includes(BREAK_HINT));
+    }
+    assert.equal(stripBreakHints(zh.ctaTitle), '昨夜给你留下了什么？');
+    for (const [p, v] of leaves(MESSAGES.en)) assert.ok(!hasBreakHints(String(render(v))), `en.${p} has no hints`);
+    // BalancedText is only ever given catalogue text, never user content.
+    const garden = read('src', 'app', '(tabs)', 'index.tsx');
+    for (const m of garden.matchAll(/<BalancedText[^>]*>\{([^}]+)\}<\/BalancedText>/g)) assert.match(m[1], /^t\.home\.(ctaTitle|lede|ctaBody)$/);
+    assert.match(read('src', 'components', 'ui', 'BalancedText.tsx'), /e\.nativeEvent\.lines\.length > 1/, 'breaks only when the device wraps');
+  });
+  test('DC4 Garden CTA: the Chinese column widens up to the artwork, which stays clear (estimate, not a device guarantee)', () => {
+    const garden = read('src', 'app', '(tabs)', 'index.tsx');
+    const padX = Number(/const CTA_PAD_X = (\d+)/.exec(garden)[1]);
+    const clear = Number(/const CTA_ART_CLEAR = (\d+)/.exec(garden)[1]);
+    assert.match(garden, /locale === 'zh-Hans' \? Math\.max\(220, width - spacing\.lg \* 2 - CTA_PAD_X - CTA_ART_CLEAR\) : 220/, 'English keeps 220 pt');
+    const heading = stripBreakHints(MESSAGES[ZH].home.ctaTitle);
+    for (const screen of [375, 390, 393, 402, 430, 440]) {
+      const card = screen - 48;
+      const column = Math.max(220, card - padX - clear);
+      const bloomLeft = card - 140 + 89; // art box at right −10 (150 wide); the bloom starts at x = 89 of 150
+      assert.ok(padX + column <= bloomLeft - 8, `${screen}: column ends ≥ 8 pt before the bloom`);
+      assert.ok(column >= 220, `${screen}: never narrower than the English column`);
+      assert.ok(estimateTextWidth(heading, 19.5) <= column - 20, `${screen}: one line at the standard text size (estimated)`);
+    }
+  });
+  test('DC5 Record: Chinese sizes, Medium mode labels, and the last row clears the save-bar fade (Record and Edit)', () => {
+    const record = read('src', 'app', '(tabs)', 'record.tsx');
+    assert.match(record, /<AppText variant="title" cjkSize=\{24\}>\{t\.record\.heading\}/);
+    assert.match(record, /cjkSize=\{12\.5\} cjkWeight="500">\{vt\.speak\}/);
+    assert.match(record, /cjkSize=\{12\.5\}>\{t\.record\.useSample\}/);
+    assert.match(read('src', 'components', 'ui', 'Segmented.tsx'), /style=\{styles\.label\} cjkWeight="500"/);
+    assert.equal(cjkTextStyle(type.small, 'ui', 'zh', undefined, '500').fontSize, 14, 'mode labels 14 pt');
+    for (const f of [['src', 'app', '(tabs)', 'record.tsx'], ['src', 'app', 'edit', '[id].tsx']]) {
+      const src = read(...f);
+      const fade = Number(/const SAVE_FADE = (\d+)/.exec(src)[1]);
+      assert.match(src, /paddingBottom: SAVE_FADE \+ spacing\.lg/, `${f.at(-1)}: bottom padding clears the fade`);
+      assert.match(src, /saveFade: \{[^}]*top: -SAVE_FADE, height: SAVE_FADE/);
+      assert.ok(require('@/theme/spacing').spacing.lg >= 16 && fade === 28, 'the last row ends ≥ 16 pt above the 28 pt fade');
+      assert.match(src, /<LinearGradient colors=\{gradients\.saveBar\} style=\{styles\.saveFade\} pointerEvents="none"/, 'the fade never takes touches');
+    }
+  });
+  test('DC6 Date picker: Chinese sizes, 46 pt rows (Chinese only), and the panel scrolls when it cannot fit', () => {
+    const picker = read('src', 'components', 'ui', 'DreamDatePicker.tsx');
+    const grid = read('src', 'components', 'ui', 'CalendarGrid.tsx');
+    assert.match(picker, /variant="title" accessibilityRole="header" cjkSize=\{22\}/);
+    assert.match(picker, /accessibilityLiveRegion="polite" cjkSize=\{13\}/);
+    assert.match(picker, /titleCjkSize=\{18\}/);
+    assert.match(picker, /dense=\{zh\}/, 'English picker keeps its rows');
+    assert.match(grid, /cjkSize=\{dense \? 12 : undefined\}/, 'weekday labels 12 pt');
+    const row = Number(/export const DENSE_ROW = (\d+)/.exec(grid)[1]);
+    assert.ok(row >= 44 && row <= 46, `row ${row} pt keeps ≥ 44 pt touch targets`);
+    assert.match(grid, /countSlotDense: \{ height: DENSE_ROW - 36 \}/, 'day circle (36) + slot = row');
+    assert.match(grid, /cell: \{ flex: 1, alignItems: 'center', minHeight: 50 \}/, 'Dream Calendar rows unchanged');
+    assert.match(picker, /<ScrollView bounces=\{false\}/);
+    assert.match(picker, /maxHeight: '100%'/);
+    assert.match(picker, /isFutureKey\(draft\) \? todayKey\(\) : draft/, 'future dates still never confirmed');
+  });
+});
+

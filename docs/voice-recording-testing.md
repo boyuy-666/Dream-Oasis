@@ -21,6 +21,21 @@ V6. Profile, Record (writing area, mood chips, buttons), Calendar, Edit, dialogs
 V7. Switch to English: every screen looks exactly as before Milestone 3.2.1.
 V8. Settings › Accessibility › Larger Text: Chinese text still scales; nothing overlaps.
 
+Device-driven corrections
+V9. Garden: 昨夜给你留下了什么？ on one line at the standard text size, clear of the bloom; with Larger
+    Text it may wrap, but only as 昨夜给你 / 留下了什么？ (never an isolated 么？). The intro and the CTA
+    body break between sentences. The 30 pt greeting is unchanged.
+V10. Record › Quick, empty: the Chinese placeholder uses the Chinese font (not the serif), ≈ 17 pt;
+     typing Chinese stays 17 pt with no jump; typing with pinyin composes normally (no lost or
+     duplicated characters, no cursor jump). Title field ≈ 15 pt. In English the placeholder and
+     typing look exactly as before.
+V11. Record: heading ≈ 24 pt; Quick/Detailed labels 14 pt Medium; Speak and sample ≈ 12.5 pt; tap
+     More and scroll to the end: every mood is fully visible above the save bar and tappable
+     (also in Detailed and in Edit).
+V12. Date picker in Chinese: title, month, subtitle and weekday labels smaller; rows slightly
+     denser but easy to tap; future days still disabled; with Larger Text the dialog scrolls instead
+     of overflowing. English picker unchanged.
+
 ## Milestone 3.2 checklist (language, typography, automatic detection)
 
 Setup: pull `feature/voice-to-text`, `npx expo start --dev-client`, reload. No Mac rebuild is
