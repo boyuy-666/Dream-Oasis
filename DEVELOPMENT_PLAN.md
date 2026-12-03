@@ -377,6 +377,13 @@ Device-driven corrections (after the owner's iPhone screenshots; the 30 pt Regul
 - Tests: 351 (345 + 6: input typography source, break hints, CTA geometry, Record, date picker).
 - Device retest follow-up: Chinese emotion chips and More / Show fewer at 12.5 pt, matching the
   Symbols/Tags chips (Quick, Detailed, Edit; Collection filters unchanged). Tests: 352.
+- Visual QA 7/7 passed. Final Chinese sizes (owner-approved; targeted `cjkSize` overrides, no
+  change to the global curves or tokens; supersede the values above):
+  Garden — latest dream title 20.5 → 18, CTA heading 19.5 → 18 (Medium, balanced wrapping kept),
+  “或者写一篇详细记录” 14 → 15 (parent and link), recent dream rows 20 → 18 (Garden only; Calendar
+  rows unchanged via DreamRow `titleCjkSize`), Reflection quote 17.5 → 15; Record — Speak and
+  “使用示例梦境” 12.5 → 13 (Quick and Detailed); Collection — rarity filter labels 13.5 → 13
+  (counts unchanged). Greeting 30 pt; Emotion / Symbols / More 12.5 pt. Tests: 354.
 
 Next: visual retest of Milestone 3.2.1 · Voice Lab archive/removal (separate cleanup
 commit after device acceptance) · long recordings (towards 10 minutes) · unconfirmed transcript

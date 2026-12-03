@@ -95,7 +95,7 @@ export default function CollectionScreen() {
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters} style={styles.filterScroll}>
         {(['all', ...ORDER] as Filter[]).map((f) => (
-          <Chip key={f} marker={false} label={f === 'all' ? t.collection.all : rl(f)} count={f === 'all' ? views.length : counts[f]} selected={filter === f} onPress={() => setFilter(f)} />
+          <Chip key={f} marker={false} label={f === 'all' ? t.collection.all : rl(f)} count={f === 'all' ? views.length : counts[f]} selected={filter === f} onPress={() => setFilter(f)} cjkSize={13} />
         ))}
       </ScrollView>
       <View style={styles.toolbar}>

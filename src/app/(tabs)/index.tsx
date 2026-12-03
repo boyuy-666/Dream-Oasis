@@ -62,7 +62,7 @@ export default function HomeScreen() {
           <CardBack width={54} breathe={false} />
           <View style={styles.latestBody}>
             <AppText variant="label" color={colors.glow}>{t.home.latestBloom}</AppText>
-            <AppText style={styles.latestTitle} numberOfLines={1}>{latest.title}</AppText>
+            <AppText style={styles.latestTitle} numberOfLines={1} cjkSize={18}>{latest.title}</AppText>
             <AppText variant="caption" color={colors.textSecondary}>
               {t.home.recordedAt(fmtRelative(latest.createdAt, new Date(), locale), fmtTime(latest.createdAt, locale))}
             </AppText>
@@ -75,14 +75,14 @@ export default function HomeScreen() {
         <View pointerEvents="none" style={styles.ctaArt}><Art xml={ctaXml} /></View>
         <View style={[styles.ctaCopy, { maxWidth: ctaCopyWidth }]}>
           <AppText variant="label" color={colors.textSecondary}>{t.home.beforeItFades}</AppText>
-          {/* Chinese: 19.5 pt Medium in the wider column — one line at the standard text size; if it
+          {/* Chinese: 18 pt Medium in the wider column — one line at the standard text size; if it
               wraps (larger accessibility sizes), it breaks naturally as 昨夜给你 / 留下了什么？. */}
-          <BalancedText style={styles.ctaTitle} cjkSize={19.5} cjkWeight="500">{t.home.ctaTitle}</BalancedText>
+          <BalancedText style={styles.ctaTitle} cjkSize={18} cjkWeight="500">{t.home.ctaTitle}</BalancedText>
           <BalancedText variant="small" color={colors.textSecondary}>{t.home.ctaBody}</BalancedText>
         </View>
         <Button label={t.home.recordDream} icon="pen" onPress={() => router.push('/record')} />
         <Pressable onPress={() => router.push({ pathname: '/record', params: { mode: 'detailed' } })} style={styles.alt} hitSlop={6} accessibilityRole="button">
-          <AppText variant="small" color={colors.textSecondary}>{t.home.orWrite}<AppText variant="small" color={colors.textSecondary} style={styles.underline}>{t.home.detailedEntry}</AppText></AppText>
+          <AppText variant="small" color={colors.textSecondary} cjkSize={15}>{t.home.orWrite}<AppText variant="small" color={colors.textSecondary} style={styles.underline} cjkSize={15}>{t.home.detailedEntry}</AppText></AppText>
         </Pressable>
       </View>
 
@@ -105,7 +105,7 @@ export default function HomeScreen() {
           )}
         </View>
         {recent.length ? (
-          <View>{recent.map((v, i) => <DreamRow key={v.id} dream={v} first={i === 0} onPress={() => router.push(`/reveal/${v.id}`)} />)}</View>
+          <View>{recent.map((v, i) => <DreamRow key={v.id} dream={v} first={i === 0} onPress={() => router.push(`/reveal/${v.id}`)} titleCjkSize={18} />)}</View>
         ) : (
           <GlassCard><AppText color={colors.textSecondary}>{t.home.empty}</AppText></GlassCard>
         )}
@@ -114,7 +114,7 @@ export default function HomeScreen() {
       {quote && (
         <View style={styles.quote}>
           <AppText variant="label" color={colors.textSecondary} numberOfLines={2}>{t.home.fromYourGarden(quote.title)}</AppText>
-          <AppText style={styles.quoteText} cjkRole="paragraph">“{firstSentence(quote.reflection)}{hasCJK(quote.reflection) ? '。' : '.'}”</AppText>
+          <AppText style={styles.quoteText} cjkRole="paragraph" cjkSize={15}>“{firstSentence(quote.reflection)}{hasCJK(quote.reflection) ? '。' : '.'}”</AppText>
         </View>
       )}
     </Screen>

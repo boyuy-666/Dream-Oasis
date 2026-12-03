@@ -538,10 +538,11 @@ describe('Milestone 3.2.1 CJK visual polish', () => {
   });
   // Changed in the Milestone 3.2.1 device corrections: on the iPhone the 21 pt heading still wrapped
   // in the 220 pt column; Chinese now uses 19.5 pt in a column widened up to the artwork (DC4).
-  test('CV4 Garden CTA heading (Chinese 19–20 pt, balanced if it wraps); Collection title is one line', () => {
+  // Changed again in the final typography adjustments (owner-approved): Chinese CTA heading 18 pt (was 19.5).
+  test('CV4 Garden CTA heading (Chinese 18 pt, balanced if it wraps); Collection title is one line', () => {
     const garden = fs.readFileSync(repo('src', 'app', '(tabs)', 'index.tsx'), 'utf8');
     const ctaSize = Number(/styles\.ctaTitle\} cjkSize=\{(\d+(?:\.\d+)?)\}/.exec(garden)[1]);
-    within(ctaSize, 19, 20, 'Chinese CTA heading');
+    assert.equal(ctaSize, 18, 'Chinese CTA heading');
     assert.match(garden, /<BalancedText style=\{styles\.ctaTitle\}/, 'wraps only at its natural break');
     assert.ok(!MESSAGES[ZH].collection.title.includes('\n'), 'no forced line break');
     const collection = fs.readFileSync(repo('src', 'app', '(tabs)', 'collection.tsx'), 'utf8');
@@ -596,7 +597,7 @@ describe('Milestone 3.2.1 CJK visual polish', () => {
     assert.equal(zh(type.heading, CJK_VARIANT_WEIGHT.heading), '500');
     assert.equal(zh(type.button, CJK_VARIANT_WEIGHT.button), '500');
     const garden = fs.readFileSync(repo('src', 'app', '(tabs)', 'index.tsx'), 'utf8');
-    assert.match(garden, /styles\.ctaTitle\} cjkSize=\{19\.5\} cjkWeight="500"/, 'Garden feature heading: Medium');
+    assert.match(garden, /styles\.ctaTitle\} cjkSize=\{18\} cjkWeight="500"/, 'Garden feature heading: Medium (18 pt since the final adjustments)');
     // Semibold remains for deliberate emphasis; nothing heavier.
     assert.equal(zh(type.bodyStrong), '600');
     assert.equal(zh({ fontFamily: fonts.bodyBold, fontSize: 16 }), '600');
@@ -684,14 +685,15 @@ describe('Milestone 3.2.1 device corrections', () => {
       const bloomLeft = card - 140 + 89; // art box at right −10 (150 wide); the bloom starts at x = 89 of 150
       assert.ok(padX + column <= bloomLeft - 8, `${screen}: column ends ≥ 8 pt before the bloom`);
       assert.ok(column >= 220, `${screen}: never narrower than the English column`);
-      assert.ok(estimateTextWidth(heading, 19.5) <= column - 20, `${screen}: one line at the standard text size (estimated)`);
+      assert.ok(estimateTextWidth(heading, 18) <= column - 20, `${screen}: one line at the standard text size (estimated)`);
     }
   });
   test('DC5 Record: Chinese sizes, Medium mode labels, and the last row clears the save-bar fade (Record and Edit)', () => {
     const record = read('src', 'app', '(tabs)', 'record.tsx');
     assert.match(record, /<AppText variant="title" cjkSize=\{24\}>\{t\.record\.heading\}/);
-    assert.match(record, /cjkSize=\{12\.5\} cjkWeight="500">\{vt\.speak\}/);
-    assert.match(record, /cjkSize=\{12\.5\}>\{t\.record\.useSample\}/);
+    // Final typography adjustments (owner-approved): Speak and sample 13 pt (were 12.5).
+    assert.match(record, /cjkSize=\{13\} cjkWeight="500">\{vt\.speak\}/);
+    assert.match(record, /cjkSize=\{13\}>\{t\.record\.useSample\}/);
     assert.match(read('src', 'components', 'ui', 'Segmented.tsx'), /style=\{styles\.label\} cjkWeight="500"/);
     assert.equal(cjkTextStyle(type.small, 'ui', 'zh', undefined, '500').fontSize, 14, 'mode labels 14 pt');
     for (const f of [['src', 'app', '(tabs)', 'record.tsx'], ['src', 'app', 'edit', '[id].tsx']]) {
@@ -723,7 +725,8 @@ describe('Milestone 3.2.1 device corrections', () => {
 
 describe('Mood chip label size', () => {
   const read = (...p) => fs.readFileSync(repo(...p), 'utf8');
-  test('MC1 Chinese emotion chips and More / Show fewer match the 12.5 pt Symbols/Tags chips; Collection filters unchanged', () => {
+  // Updated in the final typography adjustments: Collection filters now have their own approved 13 pt (FT1).
+  test('MC1 Chinese emotion chips and More / Show fewer match the 12.5 pt Symbols/Tags chips', () => {
     const mood = read('src', 'components', 'ui', 'MoodSelector.tsx');
     const chip = read('src', 'components', 'ui', 'Chip.tsx');
     assert.match(mood, /export const MOOD_CJK_SIZE = 12\.5;/);
@@ -740,12 +743,77 @@ describe('Mood chip label size', () => {
     const collection = read('src', 'app', '(tabs)', 'collection.tsx');
     const chipLines = (src) => src.split('\n').filter((l) => l.includes('<Chip '));
     assert.equal(chipLines(collection).length, 1, 'the rarity filter chips');
-    for (const l of chipLines(collection)) assert.ok(!l.includes('cjkSize'), 'Collection filters keep 13.5 pt');
+    for (const l of chipLines(collection)) assert.ok(!l.includes('MOOD_CJK_SIZE'), 'Collection filters are not emotion chips');
     const recordChips = chipLines(read('src', 'app', '(tabs)', 'record.tsx'));
     assert.ok(recordChips.some((l) => l.includes('size="tag"')));
     for (const l of recordChips) assert.ok(!l.includes('cjkSize'), 'Symbols/Tags keep their own 12.5 pt');
     assert.equal(cjkTextStyle(type.small, undefined, 'zh', 12.5).fontSize, 12.5);
     assert.equal(cjkTextStyle(type.small, undefined, 'zh', 12.5).fontWeight, '400', 'weight unchanged (Regular; Semibold only when selected)');
+  });
+});
+
+describe('Final Chinese typography sizes', () => {
+  const read = (...p) => fs.readFileSync(repo(...p), 'utf8');
+  const sizeOf = (src, re, what) => {
+    const m = re.exec(src);
+    assert.ok(m, `${what}: override not found`);
+    return Number(m[1]);
+  };
+  test('FT1 the eight approved Chinese sizes are applied exactly where requested', () => {
+    const garden = read('src', 'app', '(tabs)', 'index.tsx');
+    const record = read('src', 'app', '(tabs)', 'record.tsx');
+    const collection = read('src', 'app', '(tabs)', 'collection.tsx');
+    // Garden
+    assert.equal(sizeOf(garden, /styles\.latestTitle\} numberOfLines=\{1\} cjkSize=\{([\d.]+)\}>\{latest\.title\}/, 'latest title'), 18);
+    assert.equal(sizeOf(garden, /<BalancedText style=\{styles\.ctaTitle\} cjkSize=\{([\d.]+)\} cjkWeight="500">\{t\.home\.ctaTitle\}/, 'CTA heading'), 18);
+    assert.equal(sizeOf(garden, /cjkSize=\{([\d.]+)\}>\{t\.home\.orWrite\}/, 'detailed-entry parent text'), 15);
+    assert.equal(sizeOf(garden, /style=\{styles\.underline\} cjkSize=\{([\d.]+)\}>\{t\.home\.detailedEntry\}/, 'detailed-entry link'), 15);
+    assert.equal(sizeOf(garden, /<DreamRow [^\n]*titleCjkSize=\{([\d.]+)\}/, 'recent dream rows'), 18);
+    assert.equal(sizeOf(garden, /styles\.quoteText\} cjkRole="paragraph" cjkSize=\{([\d.]+)\}>/, 'Reflection quote'), 15);
+    // Record (one footer shared by Quick and Detailed)
+    assert.equal(sizeOf(record, /cjkSize=\{([\d.]+)\} cjkWeight="500">\{vt\.speak\}/, 'Speak'), 13);
+    assert.equal(sizeOf(record, /cjkSize=\{([\d.]+)\}>\{t\.record\.useSample\}/, 'Use sample dream'), 13);
+    assert.equal((record.match(/const textField = \(hero: boolean\)/g) ?? []).length, 1, 'one footer for both modes');
+    assert.match(record, /\{textField\(true\)\}/);
+    assert.match(record, /\{textField\(false\)\}/);
+    // Collection filter labels (counts are Latin digits: unchanged)
+    assert.equal(sizeOf(collection, /<Chip key=\{f\} marker=\{false\}.*cjkSize=\{([\d.]+)\} \/>/, 'rarity filter labels'), 13);
+    const chip = read('src', 'components', 'ui', 'Chip.tsx');
+    assert.match(chip, /\{count !== undefined && <AppText variant="small" color=\{fg\} style=\{\{ opacity: 0\.7 \}\}>\{count\}<\/AppText>\}/, 'count text has no override');
+    // The overrides are CJK-only: rendered through cjkTextStyle at exactly these sizes, weights unchanged.
+    for (const [style, size, weight] of [
+      [{ fontFamily: fonts.display, fontSize: 21 }, 18, '400'],
+      [{ fontFamily: fonts.display, fontSize: 26 }, 18, '500'],
+      [type.small, 15, '400'],
+      [{ fontFamily: fonts.display, fontSize: 20 }, 18, '400'],
+      [{ fontFamily: fonts.displayItalic, fontSize: 20 }, 15, '400'],
+      [{ ...type.caption, fontFamily: fonts.bodySemibold }, 13, '500'],
+      [type.caption, 13, '400'],
+      [type.small, 13, '400'],
+    ]) {
+      const s = cjkTextStyle(style, undefined, 'zh', size, weight === '500' ? '500' : undefined);
+      assert.equal(s.fontSize, size);
+      assert.equal(s.fontWeight, weight);
+      assert.equal(s.fontFamily, 'PingFang SC');
+    }
+  });
+  test('FT2 scope: Calendar rows, emotion/symbol/More chips, the greeting and English typography are unchanged', () => {
+    const calendar = read('src', 'app', 'calendar.tsx');
+    assert.match(calendar, /<DreamRow /);
+    assert.doesNotMatch(calendar, /titleCjkSize/, 'Calendar keeps the default row title size');
+    const row = read('src', 'components', 'ui', 'DreamRow.tsx');
+    assert.match(row, /numberOfLines=\{1\} cjkSize=\{titleCjkSize\}>\{dream\.title\}/, 'override only when a screen passes one');
+    assert.match(row, /title: \{ fontFamily: fonts\.display, fontSize: 20, lineHeight: 23/, 'English row title unchanged');
+    assert.equal(cjkTextStyle({ fontFamily: fonts.display, fontSize: 20 }).fontSize, 20, 'Calendar Chinese row titles stay 20 pt');
+    const mood = read('src', 'components', 'ui', 'MoodSelector.tsx');
+    assert.match(mood, /export const MOOD_CJK_SIZE = 12\.5;/, 'Emotion and More stay 12.5 pt');
+    assert.match(read('src', 'components', 'ui', 'Chip.tsx'), /cjkSize \?\? \(size === 'tag' \? 12\.5 : 13\.5\)/, 'Symbols/Tags 12.5 pt; chip padding and heights untouched');
+    assert.equal(cjkTextStyle(type.hero).fontSize, 30, 'Garden greeting stays 30 pt');
+    const garden = read('src', 'app', '(tabs)', 'index.tsx');
+    for (const [k, v] of [['latestTitle', 21], ['ctaTitle', 26], ['quoteText', 20]]) {
+      assert.match(garden, new RegExp(`${k}: \\{[^}]*fontSize: ${v}\\b`), `English ${k} still ${v} pt`);
+    }
+    assert.match(garden, /<BalancedText style=\{styles\.ctaTitle\}/, 'natural Chinese wrapping kept');
   });
 });
 

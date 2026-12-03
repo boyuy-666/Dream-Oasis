@@ -262,11 +262,11 @@ export default function RecordScreen() {
               hitSlop={4}
             >
               <Icon name="mic" size={15} color={colors.glow} />
-              <AppText variant="caption" color={colors.text} style={{ fontFamily: fonts.bodySemibold }} cjkSize={12.5} cjkWeight="500">{vt.speak}</AppText>
+              <AppText variant="caption" color={colors.text} style={{ fontFamily: fonts.bodySemibold }} cjkSize={13} cjkWeight="500">{vt.speak}</AppText>
             </Pressable>
             <Pressable style={styles.sample} onPress={() => { setForm((f) => ({ ...f, text: t.record.sampleText, title: f.title || t.record.sampleTitle })); setError(null); }} accessibilityRole="button" hitSlop={4}>
               <Icon name="sparkle" size={14} color={colors.glow} />
-              <AppText variant="caption" color={colors.textSecondary} cjkSize={12.5}>{t.record.useSample}</AppText>
+              <AppText variant="caption" color={colors.textSecondary} cjkSize={13}>{t.record.useSample}</AppText>
             </Pressable>
           </View>
           <AppText variant="caption" color={colors.textMuted}>{t.record.words(count)}</AppText>

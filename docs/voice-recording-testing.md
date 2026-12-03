@@ -29,12 +29,20 @@ V10. Record › Quick, empty: the Chinese placeholder uses the Chinese font (not
      typing Chinese stays 17 pt with no jump; typing with pinyin composes normally (no lost or
      duplicated characters, no cursor jump). Title field ≈ 15 pt. In English the placeholder and
      typing look exactly as before.
-V11. Record: heading ≈ 24 pt; Quick/Detailed labels 14 pt Medium; Speak and sample ≈ 12.5 pt; tap
+V11. Record: heading ≈ 24 pt; Quick/Detailed labels 14 pt Medium; Speak and sample 13 pt; tap
      More and scroll to the end: every mood is fully visible above the save bar and tappable
      (also in Detailed and in Edit).
 V12. Date picker in Chinese: title, month, subtitle and weekday labels smaller; rows slightly
      denser but easy to tap; future days still disabled; with Larger Text the dialog scrolls instead
      of overflowing. English picker unchanged.
+
+Final Chinese sizes (after visual QA 7/7)
+V13. Garden: latest dream title 18 pt; 昨夜给你留下了什么？ 18 pt (still one line, natural wrap with
+     Larger Text); “或者写一篇详细记录” 15 pt, link and text the same size; recent dream titles 18 pt;
+     Reflection quote 15 pt; greeting unchanged (30 pt).
+V14. Record (Quick and Detailed): 语音 and 使用示例梦境 13 pt; emotion, symbol and More chips still 12.5 pt.
+V15. Collection: 全部 / 传说 / 史诗 / 稀有 / 普通 13 pt, counts unchanged. Calendar dream rows unchanged.
+     English: every screen as before.
 
 ## Milestone 3.2 checklist (language, typography, automatic detection)
 
