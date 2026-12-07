@@ -17,9 +17,7 @@ export type VoiceErrorCode =
   | 'checksum-mismatch'
   | 'storage-error'
   | 'audio-not-local'
-  | 'sample-unavailable'
   | 'transcription-failed'
-  | 'benchmark-failed'
   | 'mic-permission-denied'
   | 'mic-unavailable'
   | 'recording-busy'
@@ -48,9 +46,7 @@ export const VOICE_ERROR_MESSAGES: Record<VoiceErrorCode, string> = {
   'checksum-mismatch': 'The downloaded file did not pass its integrity check and was removed.',
   'storage-error': 'The speech model files could not be read or written.',
   'audio-not-local': 'Only audio files stored on this device can be transcribed.',
-  'sample-unavailable': 'The sample recording could not be prepared.',
   'transcription-failed': 'The recording could not be transcribed.',
-  'benchmark-failed': 'The benchmark could not be completed.',
   'mic-permission-denied': 'Dream Oasis is not allowed to use the microphone. You can allow it in Settings › Dream Oasis › Microphone; you can keep writing your dream by hand.',
   'mic-unavailable': 'The microphone could not be checked in this build.',
   'recording-busy': 'A recording is already in progress.',

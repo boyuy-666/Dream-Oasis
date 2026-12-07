@@ -1,8 +1,27 @@
 # Voice recording MVP — iPhone test guide (Milestone 3)
 
 Status: Milestone 3 first device QA 64/70 passed (5 failed, 1 not tested). Milestone 3.1 retest
-passed. Milestone 3.2 checklist: 71/71 passed (reported by the product owner). Milestone 3.2.1
-(Chinese typography polish) is implemented; **its visual retest below has not been run yet**.
+passed. Milestone 3.2 checklist: 71/71 passed; Chinese chip QA 7/7; final Chinese typography QA
+8/8 (reported by the product owner). Phase 1 (Voice Lab removal) is implemented; **its regression
+checklist below has not been run yet**.
+
+## Phase 1 regression (Voice Lab removed)
+
+Pull, reload Metro (no Mac rebuild: no native change). The Voice Lab is gone, so the model can no
+longer be deleted from inside the app; first-use checks need a device without the model (a fresh
+install loses local dreams — use a test device or skip them).
+P1. Profile: no Voice Lab row in English or Chinese; Settings › Language, stats and About as before.
+P2. Opening `dreamoasis://dev/voice-lab` (an old Lab link, e.g. from Safari) shows Expo Router's
+    "Unmatched Route" screen, never a diagnostic screen; going back returns to the app.
+P3. Speak with the model already downloaded → recording starts directly (no setup screen, no
+    re-download); the existing Small model still works.
+P4. English speech → English text; Mandarin → Simplified Chinese; Japanese stays Japanese.
+P5. Cancel, Retry, Record again, background during recording / transcription, Add to dream,
+    Discard: all as in the Milestone 3.2 checklist.
+P6. (Device without the model) Speak → setup → download (~190 MB) → verification → recording;
+    cancel and retry the download; airplane mode → calm error, writing still works.
+P7. Existing dreams, cards, rarities, drafts and the language setting are unchanged after the
+    update; Calendar, Collection, Edit, Delete and reveal work in both languages.
 
 ## Milestone 3.2.1 visual retest (Chinese typography)
 
@@ -157,8 +176,8 @@ R14. Regression: Quick/Detailed Record without voice, draft recovery, Edit, Dele
   development build (whisper.rn, expo-audio, expo-file-system). Pull `feature/voice-to-text` on
   Windows, run `npx expo start --dev-client`, reload the app. Rebuild only if the 7-day Personal
   Team build expired.
-- To test the true first-use flow, delete **Small (Q5_1)** in Profile › Voice Lab › Model first
-  (development builds only). Base is not used by the production flow.
+- To test the true first-use flow, use a device without the model (the Voice Lab, which could
+  delete it, was removed in Phase 1). Small Q5_1 is the only model.
 
 ## Flow
 Record (Quick or Detailed) › **Speak** (under the dream text) opens the voice sheet:
@@ -197,8 +216,7 @@ Recording
 14. Rapid Speak → Cancel → Speak → Finish ten times: no stuck state or stuck microphone indicator.
 
 Transcription and review
-15. English (E1/E2 from `docs/voice-lab-testing.md`) and Mandarin (Z1/Z2) transcribe correctly
-    with the matching language selected.
+15. English and Mandarin speech transcribe correctly (the language is detected automatically).
 16. Cancel during "Transcribing…" → "Transcription stopped" with Try again; Try again works
     without recording again.
 17. Silent recording (say nothing for 5 s) → "No words came through", or a review with the
@@ -220,12 +238,12 @@ Interruptions and resources
     then records normally.
 28. Play music in another app, record, finish → the other app can resume; app sounds still
     respect the silent switch.
-29. Delete Small in the Voice Lab, then Speak → setup screen (as after an iOS cache purge).
+29. (Device without the model, e.g. after an iOS cache purge) Speak → setup screen.
 
 Regression
 30. Quick and Detailed Record, draft recovery, Edit, Delete, Calendar, card reveal and
     Collection behave as before when voice is not used.
-31. Release build check (optional, Mac): the Voice Lab is unreachable; Speak works.
+31. Release build check (optional, Mac): Speak works; there is no diagnostic screen.
 
 ## Known limitations
 - 60-second recordings in this MVP (10-minute target needs long-recording tests).

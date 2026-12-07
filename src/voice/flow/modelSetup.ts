@@ -38,8 +38,8 @@ export class ModelSetup {
     this.manager = manager;
     this.modelId = modelId;
     this.bytes = getModelSpec(modelId).bytes;
-    // Mirror a download of this model started elsewhere (development Voice Lab): show its real
-    // progress, and re-check the disk when it ends.
+    // Mirror a download of this model started elsewhere (another ModelSetup or a direct
+    // ModelManager call): show its real progress, and re-check the disk when it ends.
     manager.watch?.((id, status) => {
       if (id !== this.modelId || this.job || this.verifying || this.starting) return;
       if (status === null) void this.check();
@@ -73,7 +73,7 @@ export class ModelSetup {
   async check(): Promise<ModelSetupState> {
     if (this.job || this.verifying) return this.state; // a download or verification is already running
     if (this.manager.isDownloading(this.modelId)) {
-      // Started elsewhere (Voice Lab): report it, without a second download.
+      // Started elsewhere: report it, without a second download.
       const s = this.manager.status(this.modelId);
       this.set(s.state === 'downloading' ? { kind: 'downloading', bytesWritten: s.bytesWritten, totalBytes: s.totalBytes } : { kind: 'verifying' });
       return this.state;

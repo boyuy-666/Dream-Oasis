@@ -151,7 +151,7 @@ describe('Production recognition settings', () => {
     assert.deepEqual({ ...PRODUCTION_RECOGNITION }, { language: 'auto', threads: 2 });
     assert.equal(VOICE_THREADS, 2);
     assert.ok(Object.isFrozen(PRODUCTION_RECOGNITION));
-    // A caller passing a language or thread count (as the Voice Lab may do with the raw engine) has no effect.
+    // A caller passing a language or thread count has no effect.
     const w = await world({ detected: 'zh', text: TRADITIONAL }, { recognitionLanguage: 'en', threads: 8, language: 'en' });
     await review(w);
     assert.ok(w.engine.log.some((l) => l.endsWith(' auto threads=2')), w.engine.log.join('\n'));

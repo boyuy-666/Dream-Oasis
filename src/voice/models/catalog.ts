@@ -9,7 +9,8 @@ import { VoiceError } from '../errors';
 export const WHISPER_MODEL_REPO = 'ggerganov/whisper.cpp';
 export const WHISPER_MODEL_REVISION = '5359861c739e955e79d9a303bcbc70fb988958b1';
 
-export type WhisperModelId = 'base-q5_1' | 'small-q5_1';
+/** The only model in the catalog: the production model (Small Q5_1). */
+export type WhisperModelId = 'small-q5_1';
 
 export interface WhisperModelSpec {
   id: WhisperModelId;
@@ -26,14 +27,6 @@ export interface WhisperModelSpec {
 
 export const WHISPER_MODELS: readonly WhisperModelSpec[] = [
   {
-    id: 'base-q5_1',
-    label: 'Base (Q5_1)',
-    fileName: 'ggml-base-q5_1.bin',
-    bytes: 59_707_625,
-    sha256: '422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898',
-    multilingual: true,
-  },
-  {
     id: 'small-q5_1',
     label: 'Small (Q5_1)',
     fileName: 'ggml-small-q5_1.bin',
@@ -42,9 +35,6 @@ export const WHISPER_MODELS: readonly WhisperModelSpec[] = [
     multilingual: true,
   },
 ];
-
-/** Default selection in the development-only Voice Lab (Base stays available for diagnostics). */
-export const DEFAULT_MODEL_ID: WhisperModelId = 'base-q5_1';
 
 /**
  * The only model the app's voice recording uses: multilingual Whisper Small, Q5_1 (English and

@@ -1,11 +1,11 @@
 /**
- * Engine-neutral speech interface. The Voice Lab and (later) the recording UI depend only on
- * this, so the Whisper implementation can be replaced without touching them or dream storage.
+ * Engine-neutral speech interface. The voice recording flow depends only on this, so the Whisper
+ * implementation can be replaced without touching it or dream storage.
  */
 export type SpeechLanguage = 'en' | 'zh';
 /**
- * Language passed to the recognizer. 'auto' lets Whisper detect the spoken language and
- * transcribe in it (production); a fixed language is used only by the development Voice Lab.
+ * Language passed to the recognizer. Production always uses 'auto' (Whisper detects the spoken
+ * language and transcribes in it); the adapter also accepts a fixed language.
  */
 export type RecognitionLanguage = SpeechLanguage | 'auto';
 export const AUTO_DETECT: RecognitionLanguage = 'auto';
@@ -32,16 +32,6 @@ export interface TranscriptionResult {
   aborted: boolean;
 }
 
-export interface BenchmarkResult {
-  threads: number;
-  encodeMs: number;
-  decodeMs: number;
-  batchMs: number;
-  promptMs: number;
-  /** Engine build/config string as reported by the engine. */
-  config: string;
-}
-
 export interface TranscribeFileOptions {
   language: RecognitionLanguage;
   threads?: number;
@@ -63,7 +53,6 @@ export interface SpeechEngine {
    * for inference; when omitted the engine's own default is used.
    */
   transcribeFile(audioUri: string, options: TranscribeFileOptions): { stop(): Promise<void>; promise: Promise<TranscriptionResult> };
-  bench(threads: number): Promise<BenchmarkResult>;
 }
 
 /** True for local file locations only; anything with another scheme (http, https, data…) is refused. */

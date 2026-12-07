@@ -384,7 +384,7 @@ describe('recording: duplicates, stale callbacks and cleanup', () => {
     assert.equal(session.snapshot().state, 'recorded');
     assert.equal(isMicrophoneBusy(), false);
   });
-  test('S28 dispose while recording (leaving the Voice Lab) cancels, releases and silences listeners', async () => {
+  test('S28 dispose while recording (closing the voice sheet) cancels, releases and silences listeners', async () => {
     const { clock, driver, session } = await newSession();
     let calls = 0;
     session.subscribe(() => calls++);

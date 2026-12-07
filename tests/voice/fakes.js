@@ -161,7 +161,6 @@ function fakeEngine(o = {}) {
       // whisper.rn's stop() only requests the abort; the job settles a moment later.
       return { stop: async () => { e.log.push('abort-requested'); setImmediate(() => finish(true)); }, promise };
     },
-    async bench() { throw new Error('unused'); },
     name: 'fake', version: null,
   };
   return e;
@@ -187,7 +186,6 @@ function whisperLikeEngine(o = {}) {
     name: 'whisper-like', version: null,
     async release() { if (e.active) throw new Error('busy'); e.loaded = null; e.log.push('release'); },
     async load({ modelId }) { if (e.active) throw new Error('busy'); e.loaded = modelId; e.log.push('load ' + modelId); return { modelId, gpu: true, gpuUnavailableReason: null, loadMs: 1 }; },
-    async bench() { throw new Error('unused'); },
     transcribeFile(uri, options) {
       if (e.active) { e.log.push('OVERLAP'); throw new Error('Context is already transcribing'); }
       const n = ++e.jobs;

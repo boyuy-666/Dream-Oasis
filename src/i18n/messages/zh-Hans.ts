@@ -65,7 +65,6 @@ export const zhHans: Messages = {
     about: '关于',
     version: (v) => `Dream Oasis v${v}`,
     privacy: '你的梦只保存在这台设备上。',
-    devOnly: '仅限开发版',
   },
   record: {
     cancel: '取消',

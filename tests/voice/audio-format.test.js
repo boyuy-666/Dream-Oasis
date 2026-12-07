@@ -2,8 +2,6 @@
 require('./register');
 const { describe, test } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const { repo } = require('./register');
 
 const pcm = require('@/voice/audio/pcm');
 const { encodeWav, parseWav, WAV_HEADER_BYTES } = require('@/voice/audio/wav');
@@ -43,12 +41,6 @@ describe('PCM format and durations', () => {
     assert.equal(pcm.pcmBytesForMs(60000, FORMAT), 1920000);
     assert.equal(pcm.pcmBytesForMs(0.03, FORMAT), 0);
     assert.equal(pcm.pcmBytesForMs(1, { sampleRate: 16000, channels: 2 }) % 4, 0);
-  });
-  test('P4 real-time factor matches the Milestone 1 device numbers', () => {
-    assert.ok(Math.abs(pcm.realTimeFactor(183, 11000) - 0.0166) < 0.0001);
-    assert.ok(Math.abs(pcm.realTimeFactor(341, 11000) - 0.031) < 0.0001);
-    assert.equal(pcm.realTimeFactor(100, 0), null);
-    assert.equal(pcm.realTimeFactor(-1, 1000), null);
   });
 });
 
@@ -185,12 +177,26 @@ describe('WAV parsing and validation', () => {
     fn(new DataView(copy.buffer), copy);
     return copy;
   };
-  test('V8 the bundled whisper.cpp JFK sample parses (LIST chunk before data): 16 kHz mono, 11 s', () => {
-    const info = parseWav(new Uint8Array(fs.readFileSync(repo('assets/voice-lab/jfk-en.wav'))));
+  // Phase 1: the Voice Lab's JFK sample (a real file with a LIST chunk) was removed; the same case
+  // is now built in memory: a LIST chunk between "fmt " and "data", as many WAV writers add.
+  test('V8 a WAV with a LIST chunk before data parses: offset after the chunk, same format and duration', () => {
+    const list = new Uint8Array(8 + 26);
+    const lv = new DataView(list.buffer);
+    list.set([0x4c, 0x49, 0x53, 0x54], 0); // "LIST"
+    lv.setUint32(4, 26, true);
+    list.set(new TextEncoder().encode('INFOISFT\x0e\x00\x00\x00Lavf58.76.100\x00'), 8);
+    const withList = new Uint8Array(good.byteLength + list.byteLength);
+    withList.set(good.subarray(0, 36), 0); // RIFF header + fmt chunk
+    withList.set(list, 36);
+    withList.set(good.subarray(36), 36 + list.byteLength); // data chunk
+    new DataView(withList.buffer).setUint32(4, withList.byteLength - 8, true); // RIFF size
+    const plain = parseWav(good);
+    const info = parseWav(withList);
     assert.equal(info.sampleRate, 16000);
     assert.equal(info.channels, 1);
+    assert.equal(info.dataOffset, plain.dataOffset + list.byteLength);
     assert.ok(info.dataOffset > 44);
-    assert.ok(Math.abs(info.durationMs - 11000) < 10, String(info.durationMs));
+    assert.equal(info.durationMs, plain.durationMs);
   });
   test('V9 empty (header-only) recording is rejected', () => {
     assert.equal(codeOf(() => parseWav(encodeWav(new Uint8Array(0), FORMAT))), 'audio-invalid');

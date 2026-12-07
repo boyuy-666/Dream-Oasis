@@ -39,11 +39,6 @@ export function pcmBytesForMs(ms: number, format: PcmFormat): number {
   return Math.floor((ms * format.sampleRate) / 1000) * frameBytes(format);
 }
 
-/** Real-time factor: processing time divided by audio duration (lower is faster; < 1 is faster than real time). */
-export function realTimeFactor(elapsedMs: number, audioMs: number): number | null {
-  if (!(audioMs > 0) || !(elapsedMs >= 0)) return null;
-  return elapsedMs / audioMs;
-}
 
 export interface AudioLevel {
   /** Root mean square of the samples, 0…1 of full scale. */

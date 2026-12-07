@@ -108,7 +108,10 @@ describe('queue semantics', () => {
     assert.equal(info.modelId, 'small-q5_1');
     assert.equal(await engine.ensureLoaded('small-q5_1', () => { resolved++; return '/m'; }, true), null);
     assert.equal(resolved, 1);
-    await assert.rejects(engine.ensureLoaded('base-q5_1', () => { throw Object.assign(new Error('evicted'), { code: 'model-evicted' }); }, true), /evicted/);
+    // Phase 1: this step used Base (a second model) to force a load; with Small as the only model,
+    // the released engine forces it instead (the real case: the model was unloaded, then evicted).
+    await engine.release();
+    await assert.rejects(engine.ensureLoaded('small-q5_1', () => { throw Object.assign(new Error('evicted'), { code: 'model-evicted' }); }, true), /evicted/);
     assert.equal(engine.queued, 0, 'a failed step does not block the queue');
   });
   test('SE8 whenIdle resolves only when nothing is queued or running; serialEngine() returns one shared queue', async () => {

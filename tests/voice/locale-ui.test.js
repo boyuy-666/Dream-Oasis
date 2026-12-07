@@ -1,5 +1,5 @@
 // Milestone 3.1: app language preference, localized voice strings, formatting, waveform shaping,
-// and the Voice Lab download sync (LO, ST, FM, WV, DS).
+// and the download sync between ModelSetup and the ModelManager (LO, ST, FM, WV, DS).
 require('./register');
 const { describe, test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -232,14 +232,14 @@ describe('waveform shaping', () => {
   });
 });
 
-describe('Voice Lab download sync (development)', () => {
+describe('Download sync: a download started outside ModelSetup', () => {
   test('DS1 a download started elsewhere is mirrored with real progress and becomes ready without a re-check', async () => {
     const fs = fakeModelFs();
     fs.holdDownload = true;
     const manager = new ModelManager(fs);
     const setup = new ModelSetup(manager, 'small-q5_1');
     assert.equal((await setup.check()).kind, 'needs-download');
-    const lab = manager.download('small-q5_1'); // the Voice Lab starts it
+    const lab = manager.download('small-q5_1'); // started directly on the manager, not through this setup
     await fs.whenHeld();
     assert.equal(setup.snapshot().kind, 'downloading');
     assert.equal(setup.snapshot().bytesWritten, Math.round(190085487 / 2));

@@ -44,7 +44,7 @@ describe('recording file names', () => {
     assert.equal(names.size, 200);
   });
   test('F3 traversal, other folders and non-recording files are refused', () => {
-    for (const n of ['../rec-1764547200123-abcdefgh.wav', 'rec-1764547200123-abcdefgh.wav/..', '/rec-1764547200123-abcdefgh.wav', 'ggml-base-q5_1.bin', 'models.json', 'jfk-en.wav', 'rec-1-abcdefgh.wav', 'rec-1764547200123-ABCDEFGH.wav', 'rec-1764547200123-abcdefgh.wav.part', '', '.']) {
+    for (const n of ['../rec-1764547200123-abcdefgh.wav', 'rec-1764547200123-abcdefgh.wav/..', '/rec-1764547200123-abcdefgh.wav', 'ggml-small-q5_1.bin', 'models.json', 'sample.wav', 'rec-1-abcdefgh.wav', 'rec-1764547200123-ABCDEFGH.wav', 'rec-1764547200123-abcdefgh.wav.part', '', '.']) {
       assert.equal(isRecordingFileName(n), false, n);
     }
   });
@@ -104,7 +104,7 @@ describe('deleting and cleaning up recordings', () => {
     const saved = store.save(new Uint8Array(32000), FORMAT);
     fs.files.set('models.json', new Uint8Array(1));
     assert.equal(codeOf(() => store.release('models.json')), 'recording-file-failed');
-    assert.equal(codeOf(() => store.release('../voice-models/ggml-base-q5_1.bin')), 'recording-file-failed');
+    assert.equal(codeOf(() => store.release('../voice-models/ggml-small-q5_1.bin')), 'recording-file-failed');
     assert.equal(store.isInUse(saved.name), true);
     assert.equal(store.release(saved.name), true);
     assert.equal(store.isInUse(saved.name), false);
@@ -134,14 +134,14 @@ describe('deleting and cleaning up recordings', () => {
     fs2.remove = () => { throw new Error('EPERM'); };
     assert.equal(new RecordingStore(fs2).cleanup(), 0);
   });
-  test('F13 a file a transcription is still reading is never removed by cleanup (leaving / re-opening the Lab)', () => {
+  test('F13 a file a transcription is still reading is never removed by cleanup (closing / re-opening the voice sheet)', () => {
     const fs = fakeFs();
     const store = new RecordingStore(fs);
     const running = store.save(new Uint8Array(32000), FORMAT);
     fs.files.set(newRecordingFileName(1764547200000), new Uint8Array(44)); // orphan from a crash
     assert.equal(store.cleanup(), 1, 'only the orphan is removed');
     assert.ok(fs.files.has(running.name));
-    assert.equal(store.cleanup(), 0, 'repeated cleanups (re-opening the Lab) still keep it');
+    assert.equal(store.cleanup(), 0, 'repeated cleanups (re-opening the voice sheet) still keep it');
     assert.equal(store.release(running.name), true, 'deleted once the native job has settled');
     assert.equal(fs.files.size, 0);
   });

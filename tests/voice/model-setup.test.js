@@ -21,11 +21,12 @@ const make = (o) => {
 };
 
 describe('production model choice', () => {
-  test('MS1 production voice uses multilingual Small Q5_1 only; ~190 MB; Base stays for the Lab', () => {
+  // Phase 1: Base and the Lab's DEFAULT_MODEL_ID were removed; Small is the only catalog model.
+  test('MS1 production voice uses multilingual Small Q5_1 only; ~190 MB; no other model', () => {
     assert.equal(C.PRODUCTION_MODEL_ID, 'small-q5_1');
     assert.equal(small.bytes, 190085487);
     assert.equal(small.multilingual, true);
-    assert.equal(C.DEFAULT_MODEL_ID, 'base-q5_1');
+    assert.deepEqual(C.WHISPER_MODELS.map((m) => m.id), ['small-q5_1']);
     assert.equal(make().setup.bytes, 190085487);
   });
 });
@@ -42,10 +43,12 @@ describe('setup routing', () => {
     await manager.download('small-q5_1').promise;
     assert.deepEqual(await setup.check(), { kind: 'ready' });
   });
-  test('MS4 Base alone does not satisfy setup', async () => {
-    const { manager, setup } = make();
-    await manager.download('base-q5_1').promise;
-    assert.equal((await setup.check()).kind, 'needs-download');
+  // Phase 1: Base can no longer be downloaded; a leftover Base file from before the update stands in.
+  test('MS4 a leftover Base model (from before the Voice Lab removal) does not satisfy setup', async () => {
+    const { fs, setup } = make();
+    fs.files.set('ggml-base-q5_1.bin', { size: 59707625, sha: '422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898' });
+    assert.deepEqual(await setup.check(), { kind: 'needs-download', reason: 'missing' });
+    assert.ok(fs.files.has('ggml-base-q5_1.bin'), 'the leftover file is not touched');
   });
   test('MS5 model purged by iOS → needs-download (evicted) and the stale record is dropped', async () => {
     const { fs, manager, setup } = make();
@@ -151,11 +154,11 @@ describe('download lifecycle', () => {
     setup.markEvicted();
     assert.deepEqual(setup.snapshot(), { kind: 'needs-download', reason: 'evicted' });
   });
-  test('MS16 a download started elsewhere (Voice Lab) is shown, not duplicated', async () => {
+  test('MS16 a download started elsewhere is shown, not duplicated', async () => {
     const { fs, manager, setup } = make();
     fs.holdDownload = true;
     const lab = manager.download('small-q5_1');
-    await fs.whenHeld(); // the Voice Lab download is mid-way (deterministic, no fixed sleep)
+    await fs.whenHeld(); // the other download is mid-way (deterministic, no fixed sleep)
     assert.equal(manager.isDownloading('small-q5_1'), true);
     const shown = await setup.check();
     assert.equal(shown.kind, 'downloading');

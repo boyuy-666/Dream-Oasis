@@ -40,8 +40,7 @@ export const VOICE_THREADS = 2;
 /**
  * The production recognition settings, fixed: Whisper detects the spoken language ('auto') and
  * transcribes it in that language (WhisperEngine always sends translate: false) with 2 threads.
- * Nothing configures them — not the UI language, not a stored preference, not a caller. Only the
- * development Voice Lab, which drives the engine directly, chooses a language.
+ * Nothing configures them — not the UI language, not a stored preference, not a caller.
  */
 export const PRODUCTION_RECOGNITION: Readonly<{ language: RecognitionLanguage; threads: number }> = Object.freeze({
   language: AUTO_DETECT,

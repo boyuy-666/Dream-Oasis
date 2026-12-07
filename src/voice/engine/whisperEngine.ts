@@ -6,7 +6,7 @@ import { TurboModuleRegistry } from 'react-native';
 import type * as WhisperRn from '../../../node_modules/whisper.rn/lib/typescript/index';
 
 import { toVoiceError, VoiceError } from '../errors';
-import { BenchmarkResult, EngineLoadInfo, isLocalFileUri, SpeechEngine, TranscribeFileOptions, TranscriptionResult } from './types';
+import { EngineLoadInfo, isLocalFileUri, SpeechEngine, TranscribeFileOptions, TranscriptionResult } from './types';
 
 type WhisperContext = WhisperRn.WhisperContext;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -17,7 +17,7 @@ const now = () => Date.now();
 /**
  * `SpeechEngine` backed by whisper.rn (whisper.cpp). Everything runs on the device: models and
  * audio are only accepted as local files, so nothing is fetched or uploaded during inference.
- * One job (load, transcription or benchmark) runs at a time.
+ * One job (load or transcription) runs at a time.
  */
 export class WhisperEngine implements SpeechEngine {
   readonly name = 'whisper.rn';
@@ -105,19 +105,5 @@ export class WhisperEngine implements SpeechEngine {
       (e: unknown) => { throw toVoiceError(e, 'transcription-failed'); },
     ).finally(() => { this.busy = false; });
     return { stop: () => job.stop(), promise };
-  }
-
-  async bench(threads: number): Promise<BenchmarkResult> {
-    const ctx = this.context;
-    if (!ctx) throw new VoiceError('engine-not-loaded');
-    this.begin();
-    try {
-      const r = await ctx.bench(threads);
-      return { threads: r.nThreads, encodeMs: r.encodeMs, decodeMs: r.decodeMs, batchMs: r.batchMs, promptMs: r.promptMs, config: r.config };
-    } catch (e) {
-      throw toVoiceError(e, 'benchmark-failed');
-    } finally {
-      this.busy = false;
-    }
   }
 }

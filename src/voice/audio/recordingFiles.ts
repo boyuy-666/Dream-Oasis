@@ -49,7 +49,7 @@ export interface SavedRecording {
 /**
  * Owns the temporary recordings. A saved recording is "in use" until `release()` is called after
  * the native transcription that reads it has finished (its promise settled); `cleanup()` never
- * deletes an in-use file, so leaving and re-opening the Voice Lab during a transcription cannot
+ * deletes an in-use file, so closing and re-opening the voice sheet during a transcription cannot
  * pull the file out from under whisper.rn. Use one shared instance (`getRecordingStore()`).
  */
 export class RecordingStore {
@@ -119,7 +119,7 @@ export class RecordingStore {
   }
 
   /**
-   * Deletes leftover recordings (from a crash, a force-quit or a previous Voice Lab visit),
+   * Deletes leftover recordings (from a crash, a force-quit or an interrupted voice sheet),
    * except in-use files and the names in `keep`. Other files in the directory are left alone.
    * Returns the count removed.
    */

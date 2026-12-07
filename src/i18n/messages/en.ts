@@ -70,7 +70,6 @@ export const en = {
     about: 'About',
     version: (v: string) => `Dream Oasis v${v}`,
     privacy: 'Your dreams are stored only on this device.',
-    devOnly: 'Development only',
   },
   record: {
     cancel: 'Cancel',

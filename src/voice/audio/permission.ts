@@ -16,10 +16,3 @@ export function toMicPermission(response: PermissionLike): MicPermission {
   if (response.status === 'undetermined') return 'undetermined';
   return response.canAskAgain ? 'denied' : 'blocked';
 }
-
-export const MIC_PERMISSION_LABELS: Record<MicPermission, string> = {
-  granted: 'Allowed',
-  undetermined: 'Not asked yet',
-  denied: 'Not allowed',
-  blocked: 'Not allowed · change in Settings',
-};

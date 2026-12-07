@@ -22,15 +22,16 @@ export function getModelManager(): ModelManager {
 }
 
 /**
- * App-wide speech engine (one loaded model at a time). Every operation — from voice sheets and
- * the Voice Lab alike — runs on one serial queue, so loads, jobs, aborts and releases never overlap.
+ * App-wide speech engine (one loaded model at a time). Every operation — from any voice sheet,
+ * including late callbacks of closed ones — runs on one serial queue, so loads, jobs, aborts and
+ * releases never overlap.
  */
 export function getSpeechEngine(): SpeechEngine {
   if (!engine) engine = serialEngine(new WhisperEngine());
   return engine;
 }
 
-/** App-wide temporary recording store (shared so in-use files survive leaving and re-opening the Lab). */
+/** App-wide temporary recording store (shared so in-use files survive closing and re-opening the voice sheet). */
 export function getRecordingStore(): RecordingStore {
   if (!recordings) recordings = new RecordingStore(createExpoRecordingFileSystem());
   return recordings;

@@ -64,21 +64,6 @@ export default function ProfileScreen() {
         </View>
       </GlassCard>
 
-      {__DEV__ ? (
-        <Pressable
-          onPress={() => router.push('/dev/voice-lab')}
-          style={({ pressed }) => [styles.devRow, pressed && { opacity: 0.8 }]}
-          accessibilityRole="button"
-          accessibilityLabel="Open Voice Lab, development only"
-        >
-          <View style={{ flex: 1, gap: 2 }}>
-            <AppText variant="label" color={colors.textSecondary}>{t.profile.devOnly}</AppText>
-            <AppText variant="bodyStrong">Voice Lab</AppText>
-          </View>
-          <Icon name="chevron" size={18} color={colors.textSecondary} />
-        </Pressable>
-      ) : null}
-
       <LanguageSheet
         visible={languageOpen}
         onClose={() => setLanguageOpen(false)}
@@ -97,5 +82,4 @@ const styles = StyleSheet.create({
   group: { borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
   settingRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 54, paddingHorizontal: spacing.md },
   privacy: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  devRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 64, paddingHorizontal: spacing.lg, borderRadius: radius.lg, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.borderStrong },
 });

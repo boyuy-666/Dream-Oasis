@@ -1,6 +1,6 @@
 /**
- * Serializes every native speech-engine operation (load, transcription, release, benchmark) on
- * one queue, so they can never overlap — across voice sheets, the Voice Lab and late callbacks.
+ * Serializes every native speech-engine operation (load, transcription, release) on one queue,
+ * so they can never overlap — across voice sheets and late callbacks.
  *
  * Why: whisper.rn 0.7.4's `whisperAbortTranscribe` aborts whichever job is *currently active* on
  * the context (not only the job it was called for), and it runs on whisper.rn's thread pool, so it
@@ -9,7 +9,7 @@
  * the native job has settled *and* every abort requested for it has completed; a stop requested
  * after the job finished is ignored; a job stopped before it started never reaches native code.
  */
-import type { BenchmarkResult, EngineLoadInfo, SpeechEngine, TranscribeFileOptions, TranscriptionResult } from './types';
+import type { EngineLoadInfo, SpeechEngine, TranscribeFileOptions, TranscriptionResult } from './types';
 
 export interface SerialTranscribeOptions extends TranscribeFileOptions {
   /**
@@ -77,10 +77,6 @@ export class SerialSpeechEngine implements SpeechEngine {
 
   release(): Promise<void> {
     return this.enqueue(() => this.inner.release());
-  }
-
-  bench(threads: number): Promise<BenchmarkResult> {
-    return this.enqueue(() => this.inner.bench(threads));
   }
 
   transcribeFile(audioUri: string, options: SerialTranscribeOptions): { stop(): Promise<void>; promise: Promise<TranscriptionResult> } {

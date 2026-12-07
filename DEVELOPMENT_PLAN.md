@@ -1,6 +1,6 @@
 # Dream Oasis — Development Plan
 
-Last updated: December 2, 2026. On `main`: **Development Build migration complete** (18/18 physical iPhone regression tests passed). In progress on `feature/voice-to-text`: **Voice-to-Text** — Milestone 1 verified on the iPhone (11/11); Milestone 2 English and Mandarin model comparisons succeeded on the iPhone (remaining stability checks pending); **Milestone 3** (end-to-end voice recording in Quick and Detailed Record, Whisper Small Q5_1) — first iPhone QA 64/70 passed, 5 failed, 1 not tested; **Milestone 3.1** (fixes for those failures, app language setting, refined voice UI) passed the iPhone retest (reported by the product owner); **Milestone 3.2** (whole-app English / Simplified Chinese, CJK typography, automatic speech-language detection, Simplified Chinese transcripts) implemented, validated in code and committed; iPhone testing pending.
+Last updated: December 7, 2026. On `main`: **Development Build migration complete** (18/18 physical iPhone regression tests passed). In progress on `feature/voice-to-text`: **Voice-to-Text** — Milestone 1 verified on the iPhone (11/11); Milestone 2 English and Mandarin model comparisons succeeded on the iPhone (remaining stability checks pending); **Milestone 3** (end-to-end voice recording in Quick and Detailed Record, Whisper Small Q5_1) — first iPhone QA 64/70 passed, 5 failed, 1 not tested; **Milestone 3.1** (fixes for those failures, app language setting, refined voice UI) passed the iPhone retest (reported by the product owner); **Milestone 3.2** (whole-app English / Simplified Chinese, CJK typography, automatic speech-language detection, Simplified Chinese transcripts) passed the iPhone checklist (71/71), Chinese chip QA (7/7) and final Chinese typography QA (8/8); **Phase 1 — Voice Lab archive and cleanup** implemented, awaiting approval (pre-merge cleanup).
 
 ## Phase 1 — Project initialization ✅
 - Expo SDK 58 + TypeScript + Expo Router scaffolded in the existing repo
@@ -385,9 +385,32 @@ Device-driven corrections (after the owner's iPhone screenshots; the 30 pt Regul
   “使用示例梦境” 12.5 → 13 (Quick and Detailed); Collection — rarity filter labels 13.5 → 13
   (counts unchanged). Greeting 30 pt; Emotion / Symbols / More 12.5 pt. Tests: 354.
 
-Next: visual retest of Milestone 3.2.1 · Voice Lab archive/removal (separate cleanup
-commit after device acceptance) · long recordings (towards 10 minutes) · unconfirmed transcript
-recovery · performance testing.
+Accepted baseline: `1266bf7` (71/71 functional, 7/7 chip, 8/8 typography QA).
+
+**Phase 1 — Voice Lab archive and cleanup (pre-merge): implemented (Dec 7, 2026), awaiting approval**
+- Archive: annotated tag `archive/voice-lab` → `1266bf764e0434fb1e889b54d58fc5d4d55a5f50` (the
+  last commit with the Voice Lab). Created in the cloud session; the push of the tag was refused
+  there (HTTP 403 on tag refs), so it must be pushed from a machine with tag push rights.
+- Removed from development and production builds: the Voice Lab route and screens (model
+  management, microphone test, Base/Small comparison), the Profile entry and its strings, the
+  Base Q5_1 model (catalog entry, `DEFAULT_MODEL_ID`), the comparison runner (`eval/comparison`),
+  WER/CER scoring (`eval/errorRate`), engine benchmarking (`bench`, `BenchmarkResult`,
+  `benchmark-failed`), Lab-only errors and labels (`sample-unavailable`, `MIC_PERMISSION_LABELS`),
+  `realTimeFactor`, the JFK sample audio and its README, and `docs/voice-lab-testing.md`.
+- Kept: Small Q5_1 with its verified size/SHA-256, download/verify/cancel/retry/eviction, automatic
+  language detection, OpenCC, recording, waveform, timer, transcription, the serial engine,
+  permissions, background handling, review, all storage keys and data, all typography. Generic
+  mechanisms the Lab exercised (ModelSetup mirroring a download started outside it, cleanup that
+  never deletes an in-use recording) stay, with neutral comments.
+- Tests: 354 → 323. Deleted 31 (17 WER/CER, 12 comparison runner T1–T12, K2 Base size/hash, P4
+  real-time factor); moved 5 (WhisperEngine adapter G1–G5 → `whisper-engine.test.js`, Small
+  fixture); migrated the model-manager / setup / serial-engine fixtures from Base to Small;
+  rewrote K5, X6, R1, MS1, MS4, SE7 and V8 for a one-model catalog (leftover Base files and
+  records from before the update never vouch for Small and are never deleted).
+- No native or dependency change: JavaScript only, Metro reload.
+
+Next: Phase 1 approval and device regression · merge preparation · long recordings (towards
+10 minutes) · unconfirmed transcript recovery · performance testing.
 
 ## Phase 3 — Dream Cards & AI
 - Replace `generateCard` with a free-tier or on-device model behind the same interface
