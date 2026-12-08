@@ -2,8 +2,12 @@
 
 Status: Milestone 3 first device QA 64/70 passed (5 failed, 1 not tested). Milestone 3.1 retest
 passed. Milestone 3.2 checklist: 71/71 passed; Chinese chip QA 7/7; final Chinese typography QA
-8/8 (reported by the product owner). Phase 1 (Voice Lab removal) is implemented; **its regression
-checklist below has not been run yet**.
+8/8; Phase 1 (Voice Lab removal) physical-device regression 22/22 (all reported by the product
+owner). Merged into `main` in Phase 2.
+
+Not yet tested after the Voice Lab removal (do not count as passed): P6 (model download on a fresh
+device, download cancel / retry), the Japanese part of P4, and P2 (old Voice Lab deep link).
+Repeatable download/deletion testing needs the model management planned for Phase 3.
 
 ## Phase 1 regression (Voice Lab removed)
 

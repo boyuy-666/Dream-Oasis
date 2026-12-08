@@ -2,7 +2,7 @@
 
 AI-powered dream journaling and Dream Card collection app. React Native + Expo (SDK 58.0.25 — do not upgrade or downgrade) + TypeScript + Expo Router. Tested on a physical iPhone through an Expo **development build** (`expo-dev-client`), compiled locally on a Mac.
 
-**Status (Dec 7, 2026):** Development Build migration complete on `main` (18/18 physical iPhone regression tests passed). On branch `feature/voice-to-text` (not merged): Voice-to-Text Milestones 1–2 (on-device Whisper, development-only Voice Lab, Base/Small comparison); Milestone 3 (end-to-end voice recording in Quick and Detailed Record with Whisper Small Q5_1) device-tested 64/70; Milestone 3.1 (lifecycle fixes, app language, refined voice UI) passed the iPhone retest; Milestone 3.2 (whole-app English/Simplified Chinese, CJK typography, automatic speech-language detection, Simplified Chinese transcripts via opencc-js) passed the iPhone checklist (71/71); Milestone 3.2.1 (CJK visual polish + device-driven layout corrections) passed visual QA; Phase 1 (Voice Lab archive and removal) implemented, pending approval. Roadmap and done list: `DEVELOPMENT_PLAN.md`.
+**Status (Dec 7, 2026):** `main` holds the accepted on-device Voice-to-Text MVP (Whisper Small Q5_1 via whisper.rn, on-demand verified model download, automatic English/Mandarin detection, offline OpenCC Simplified Chinese conversion), whole-app English / Simplified Chinese localization and the accepted Chinese typography, merged from `feature/voice-to-text` in Phase 2 (branch kept). Acceptance: 323/323 automated tests; Milestone 3.2 functional QA 71/71; Chinese chip QA 7/7; final Chinese typography QA 8/8; Phase 1 (Voice Lab removal) device regression 22/22; earlier Development Build migration 18/18. Not yet retested: fresh-device model download and download cancel/retry after the Voice Lab removal; Japanese transcription; old Voice Lab deep link. Next: Phase 3 production cleanup on `fix/production-cleanup` (planned only — model management, no seeded sample dreams, storage read-failure safety, legacy cleanup; do not start without approval). Roadmap and done list: `DEVELOPMENT_PLAN.md`.
 
 ## Workflow (hybrid, verified)
 | Where | Role |
@@ -19,7 +19,7 @@ AI-powered dream journaling and Dream Card collection app. React Native + Expo (
 ## Commands
 ```bash
 npx expo start --dev-client   # Metro for the development build on the iPhone (default for `npm start` now)
-npx expo start --go           # Metro for Expo Go (still fine for JS-only checks)
+npx expo start --go           # Metro for Expo Go (JS-only checks; no voice-to-text: whisper.rn and the mic stream are native)
 npm run tunnel       # expo start --tunnel (when LAN does not work)
 npm run typecheck    # tsc --noEmit
 npm run lint         # expo lint

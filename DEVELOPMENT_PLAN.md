@@ -1,6 +1,6 @@
 # Dream Oasis — Development Plan
 
-Last updated: December 7, 2026. On `main`: **Development Build migration complete** (18/18 physical iPhone regression tests passed). In progress on `feature/voice-to-text`: **Voice-to-Text** — Milestone 1 verified on the iPhone (11/11); Milestone 2 English and Mandarin model comparisons succeeded on the iPhone (remaining stability checks pending); **Milestone 3** (end-to-end voice recording in Quick and Detailed Record, Whisper Small Q5_1) — first iPhone QA 64/70 passed, 5 failed, 1 not tested; **Milestone 3.1** (fixes for those failures, app language setting, refined voice UI) passed the iPhone retest (reported by the product owner); **Milestone 3.2** (whole-app English / Simplified Chinese, CJK typography, automatic speech-language detection, Simplified Chinese transcripts) passed the iPhone checklist (71/71), Chinese chip QA (7/7) and final Chinese typography QA (8/8); **Phase 1 — Voice Lab archive and cleanup** implemented, awaiting approval (pre-merge cleanup).
+Last updated: December 7, 2026. On `main`: **Development Build migration complete** (18/18 physical iPhone regression tests passed) and, since Phase 2, the **on-device Voice-to-Text MVP with English / Simplified Chinese localization** (merged from `feature/voice-to-text`). Acceptance: 323/323 automated tests; Milestone 1 verified on the iPhone (11/11); Milestone 2 English and Mandarin model comparisons succeeded on the iPhone; Milestone 3 first QA 64/70, Milestone 3.1 retest passed; **Milestone 3.2** functional QA 71/71; Chinese chip typography QA 7/7; final Chinese typography QA 8/8; **Phase 1** (Voice Lab archive and removal) device regression 22/22. Next: **Phase 3 — production cleanup** (planned, not started; see below).
 
 ## Phase 1 — Project initialization ✅
 - Expo SDK 58 + TypeScript + Expo Router scaffolded in the existing repo
@@ -42,7 +42,7 @@ Remaining:
 - **18/18 physical iPhone regression tests passed** (November 30, 2026)
 - No EAS cloud builds, no paid services; `ios/` and `android/` are generated locally and never committed
 
-## Voice-to-Text (on-device Whisper) — in progress on `feature/voice-to-text`
+## Voice-to-Text (on-device Whisper) ✅ — merged into `main` (Phase 2, Dec 7, 2026)
 Approved approach: `whisper.rn` 0.7.4 (whisper.cpp, Metal GPU), `expo-audio` `AudioStream` behind
 a custom capture adapter, `expo-file-system` for model downloads; English and Mandarin; no cloud
 transcription, no paid services, no audio uploads.
@@ -387,10 +387,11 @@ Device-driven corrections (after the owner's iPhone screenshots; the 30 pt Regul
 
 Accepted baseline: `1266bf7` (71/71 functional, 7/7 chip, 8/8 typography QA).
 
-**Phase 1 — Voice Lab archive and cleanup (pre-merge): implemented (Dec 7, 2026), awaiting approval**
-- Archive: annotated tag `archive/voice-lab` → `1266bf764e0434fb1e889b54d58fc5d4d55a5f50` (the
-  last commit with the Voice Lab). Created in the cloud session; the push of the tag was refused
-  there (HTTP 403 on tag refs), so it must be pushed from a machine with tag push rights.
+**Phase 1 — Voice Lab archive and cleanup (pre-merge): accepted (Dec 7, 2026) — commit `ab147d4`, physical-device regression 22/22**
+- Archive: annotated tag `archive/voice-lab` (tag object `599c691`) → commit
+  `1266bf764e0434fb1e889b54d58fc5d4d55a5f50`, the last commit with the Voice Lab. Pushed from
+  Windows and verified through the GitHub API (the cloud session cannot push tags). Recover it
+  read-only with `git fetch origin --tags` and `git worktree add ../dream-oasis-voice-lab archive/voice-lab`.
 - Removed from development and production builds: the Voice Lab route and screens (model
   management, microphone test, Base/Small comparison), the Profile entry and its strings, the
   Base Q5_1 model (catalog entry, `DEFAULT_MODEL_ID`), the comparison runner (`eval/comparison`),
@@ -409,8 +410,39 @@ Accepted baseline: `1266bf7` (71/71 functional, 7/7 chip, 8/8 typography QA).
   records from before the update never vouch for Small and are never deleted).
 - No native or dependency change: JavaScript only, Metro reload.
 
-Next: Phase 1 approval and device regression · merge preparation · long recordings (towards
-10 minutes) · unconfirmed transcript recovery · performance testing.
+**Phase 2 — merge into `main` (Dec 7, 2026)**
+- Verified before merging: feature branch at the accepted `ab147d4`, `main` at `15e5733` (the merge
+  base; no divergence), clean tree, no conflicts, archive tag intact, 323/323 tests, TypeScript and
+  ESLint clean. Only documentation changed before the merge (README, CLAUDE.md, this plan, QA doc).
+- Merged with a standard merge commit through a GitHub pull request (no squash, no rebase); the
+  feature branch and the archive tag are kept.
+
+Known limitations at the merge (not marked as passed):
+- Not retested after the Voice Lab removal: a model download on a fresh device, and download
+  cancellation / retry.
+- Japanese transcription (kana and kanji kept, no simplification) and opening an old Voice Lab deep
+  link (`dreamoasis://dev/voice-lab`) are still untested on the device.
+- The app has no manual model deletion yet (the Voice Lab was the only way); repeatable
+  download/deletion testing needs Phase 3 A.
+- Devices that used the Voice Lab may keep the old Base model (~60 MB) in the iOS cache; the app
+  ignores and never trusts it, and iOS may purge it.
+- Legacy voice-language preference code remains (unused); see Phase 3 D.
+
+**Phase 3 — production cleanup (planned only; branch `fix/production-cleanup`, not started)**
+Separate from the roadmap's “Phase 3 — Dream Cards & AI” below. Starts only after Phase 2 review.
+- A. Voice model management under Profile › Settings: download status and storage used; manual
+  download of Small Q5_1; cancel and retry; delete with confirmation; no deletion during recording,
+  transcription, verification or other model work; release the loaded engine before deleting;
+  reuse ModelManager / ModelSetup; English and Simplified Chinese; accepted typography; keeps all
+  dreams, cards, drafts and settings; enables repeatable device download/deletion tests.
+- B. Sample dreams: stop seeding three sample dreams for new users (start with an empty Garden);
+  never delete previously saved samples; keep the manual “Use a sample dream” for now.
+- C. Dream storage safety: tell a missing key from a failed read; never write over existing data
+  after a failed read; safe retry and error handling; same keys, backward compatible.
+- D. Legacy cleanup: remove the obsolete voice-language preference logic (keep shared storage
+  interfaces); audit unused engine fields and other obsolete code; keep production regression tests.
+
+Later: long recordings (towards 10 minutes) · unconfirmed transcript recovery · performance testing.
 
 ## Phase 3 — Dream Cards & AI
 - Replace `generateCard` with a free-tier or on-device model behind the same interface
