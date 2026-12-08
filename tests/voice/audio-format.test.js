@@ -1,5 +1,5 @@
 // Milestone 2: PCM maths, level metering, bounded buffering and WAV encoding/parsing (P, V).
-require('./register');
+require('../helpers/register');
 const { describe, test } = require('node:test');
 const assert = require('node:assert/strict');
 

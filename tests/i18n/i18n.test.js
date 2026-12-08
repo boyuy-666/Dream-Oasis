@@ -1,13 +1,13 @@
 // Milestone 3.2: app-wide localization. Message key completeness (KC), domain values (DV),
 // content and Reflection preservation (PR), locale-aware dates (DT), CJK typography (CJ),
 // Dream Card title layout (CL) and the English-default guarantee (ED).
-require('./register');
+require('../helpers/register');
 const { describe, test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { repo } = require('./register');
+const { repo } = require('../helpers/register');
 
 const { MESSAGES, messagesFor } = require('@/i18n/messages');
 const { APP_LOCALES, DEFAULT_APP_LOCALE } = require('@/i18n/locale');
@@ -270,7 +270,7 @@ describe('Locale-aware dates', () => {
     for (const k of ['greetingNight', 'greetingMorning', 'greetingAfternoon', 'greetingEvening']) assert.ok(MESSAGES[ZH].home[k]);
   });
   test('DT4 a dream date never shifts a day in any time zone', () => {
-    const script = `require(${JSON.stringify(repo('tests', 'voice', 'register.js'))});
+    const script = `require(${JSON.stringify(repo('tests', 'helpers', 'register.js'))});
       const D = require('@/utils/dreamDates');
       process.stdout.write(JSON.stringify(['2026-12-01', '2026-01-01', '2024-02-29'].flatMap((k) => ['en', 'zh-Hans'].map((l) => [D.formatKeyLong(k, l), D.formatKeyWeekday(k, l), D.formatKeyCardShort(k, l)]))));`;
     const outputs = ['Pacific/Kiritimati', 'Pacific/Pago_Pago', 'Asia/Shanghai', 'UTC'].map((TZ) =>

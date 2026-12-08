@@ -1,11 +1,11 @@
 // Milestone 2: recording session state machine with a fake microphone and a manual clock (S).
-require('./register');
+require('../helpers/register');
 const { describe, test } = require('node:test');
 const assert = require('node:assert/strict');
 
 const { RecordingSession, isMicrophoneBusy, whenMicrophoneFree, LEVEL_HISTORY } = require('@/voice/audio/recordingSession');
 const { chunkMeterLevels } = require('@/voice/audio/pcm');
-const { waitFor } = require('./fakes');
+const { waitFor } = require('../helpers/fakes');
 const { toMicPermission } = require('@/voice/audio/permission');
 
 const flush = () => new Promise((r) => setImmediate(r));

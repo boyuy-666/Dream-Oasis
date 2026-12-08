@@ -1,5 +1,5 @@
 // Milestone 3: record → transcribe → review flow (VF).
-require('./register');
+require('../helpers/register');
 const { describe, test } = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -10,7 +10,7 @@ const { VoiceFlow, voiceTeardownSettled } = require('@/voice/flow/voiceFlow');
 const { RecordingSession, whenMicrophoneFree, isMicrophoneBusy } = require('@/voice/audio/recordingSession');
 const { RecordingStore } = require('@/voice/audio/recordingFiles');
 const { VOICE_LANGUAGE_KEY } = require('@/voice/preferences');
-const { fakeModelFs, fakeRecordingFs, fakeDriver, fakeEngine, memoryStorage, flush, waitFor, gate } = require('./fakes');
+const { fakeModelFs, fakeRecordingFs, fakeDriver, fakeEngine, memoryStorage, flush, waitFor, gate } = require('../helpers/fakes');
 
 const small = C.getModelSpec('small-q5_1');
 

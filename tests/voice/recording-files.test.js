@@ -1,5 +1,5 @@
 // Milestone 2: temporary recording files — naming, WAV on disk, path safety and cleanup (F).
-require('./register');
+require('../helpers/register');
 const { describe, test } = require('node:test');
 const assert = require('node:assert/strict');
 

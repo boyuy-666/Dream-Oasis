@@ -1,10 +1,10 @@
 // Milestone 3.1: serial engine queue — no overlapping native work, late aborts contained (SE).
-require('./register');
+require('../helpers/register');
 const { describe, test } = require('node:test');
 const assert = require('node:assert/strict');
 
 const { SerialSpeechEngine, serialEngine } = require('@/voice/engine/serialEngine');
-const { whisperLikeEngine, gate, waitFor, flush } = require('./fakes');
+const { whisperLikeEngine, gate, waitFor, flush } = require('../helpers/fakes');
 
 const opts = { language: 'en', threads: 2 };
 

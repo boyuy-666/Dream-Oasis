@@ -1,12 +1,12 @@
 // Milestone 3: first-use setup of the production model (Small Q5_1) (MS).
-require('./register');
+require('../helpers/register');
 const { describe, test } = require('node:test');
 const assert = require('node:assert/strict');
 
 const C = require('@/voice/models/catalog');
 const { ModelManager, MANIFEST_FILE } = require('@/voice/models/modelManager');
 const { ModelSetup } = require('@/voice/flow/modelSetup');
-const { fakeModelFs, flush, waitFor } = require('./fakes');
+const { fakeModelFs, flush, waitFor } = require('../helpers/fakes');
 
 const small = C.getModelSpec('small-q5_1');
 const until = async (setup, kind, ms = 5000) => {

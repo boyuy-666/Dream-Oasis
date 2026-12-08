@@ -1,11 +1,11 @@
 // Milestone 3.2 final: Traditional → Simplified conversion of Chinese transcripts (SC), with the
 // real opencc-js 1.4.2 `t2cn` build, and the fixed production recognition settings (WR).
-require('./register');
+require('../helpers/register');
 const { describe, test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { repo } = require('./register');
+const { repo } = require('../helpers/register');
 
 const { presentTranscript, shouldConvertToSimplified, traditionalToSimplified } = require('@/voice/scriptConversion');
 const { addDictationToForm } = require('@/voice/transcript');
@@ -14,7 +14,7 @@ const { ModelSetup } = require('@/voice/flow/modelSetup');
 const { VoiceFlow, voiceTeardownSettled, PRODUCTION_RECOGNITION, VOICE_THREADS } = require('@/voice/flow/voiceFlow');
 const { RecordingSession, whenMicrophoneFree } = require('@/voice/audio/recordingSession');
 const { RecordingStore } = require('@/voice/audio/recordingFiles');
-const { fakeModelFs, fakeRecordingFs, fakeDriver, fakeEngine, waitFor } = require('./fakes');
+const { fakeModelFs, fakeRecordingFs, fakeDriver, fakeEngine, waitFor } = require('../helpers/fakes');
 
 const TRADITIONAL = '我夢見了一座圖書館，裡面的書都在飛。';
 const SIMPLIFIED = '我梦见了一座图书馆，里面的书都在飞。';

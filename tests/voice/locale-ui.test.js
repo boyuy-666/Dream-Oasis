@@ -1,19 +1,19 @@
 // Milestone 3.1: app language preference, localized voice strings, formatting, waveform shaping,
 // and the download sync between ModelSetup and the ModelManager (LO, ST, FM, WV, DS).
-require('./register');
+require('../helpers/register');
 const { describe, test } = require('node:test');
 const assert = require('node:assert/strict');
 
 const { APP_LOCALES, APP_LOCALE_KEY, parseAppLocale, loadAppLocale, saveAppLocale, createLocalePersistence } = require('@/i18n/locale');
 const { VOICE_STRINGS, voiceStrings } = require('@/i18n/voiceStrings');
 const { formatStorage, formatClock } = require('@/i18n/format');
-const { VOICE_LANGUAGE_KEY, loadVoiceLanguage } = require('@/voice/preferences');
+const { VOICE_LANGUAGE_KEY } = require('@/voice/preferences');
 const { VOICE_ERROR_MESSAGES } = require('@/voice/errors');
 const { shapeWaveform, barsAdded, WAVEFORM_BARS, NOISE_FLOOR } = require('@/voice/ui/waveformShape');
 const { ModelManager } = require('@/voice/models/modelManager');
 const { ModelSetup } = require('@/voice/flow/modelSetup');
 const { VoiceFlow } = require('@/voice/flow/voiceFlow');
-const { memoryStorage, fakeModelFs, waitFor } = require('./fakes');
+const { memoryStorage, fakeModelFs, waitFor } = require('../helpers/fakes');
 
 const CJK = /[一-鿿]/;
 

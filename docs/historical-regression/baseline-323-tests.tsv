@@ -1,0 +1,323 @@
+audio-format.test.js	P1 target format is 16 kHz mono signed 16-bit, 60 s limit
+audio-format.test.js	P10 accumulator over chunks equals one measurement of the whole
+audio-format.test.js	P11 odd trailing byte and offset views are handled
+audio-format.test.js	P12 caps memory at the limit and reports full
+audio-format.test.js	P13 60 s at 16 kHz mono int16 is bounded at 1.92 MB
+audio-format.test.js	P14 keeps whole frames and copies input (native buffers may be reused)
+audio-format.test.js	P2 duration from byte count (whole frames only)
+audio-format.test.js	P3 bytes for a duration, frame aligned
+audio-format.test.js	P5 digital silence: zero level, -Infinity dBFS, meter empty, silent
+audio-format.test.js	P6 full-scale square wave is 0 dBFS peak and RMS
+audio-format.test.js	P7 half-scale sine: RMS ≈ 0.354 (-9 dBFS), peak ≈ -6 dBFS
+audio-format.test.js	P8 quiet room noise (-60 dBFS) reads as silence; speech-level audio does not
+audio-format.test.js	P9 meter is monotonic on a dB scale and clamped to 0…1
+audio-format.test.js	V1 canonical 44-byte RIFF header with correct sizes
+audio-format.test.js	V10 non-RIFF, too short and non-WAVE input is rejected
+audio-format.test.js	V11 float, 8-bit and 24-bit audio is rejected (whisper.rn accepts 16-bit PCM only)
+audio-format.test.js	V12 truncated data chunk, bad block align and zero rate/channels are rejected
+audio-format.test.js	V13 missing fmt or data chunk is rejected
+audio-format.test.js	V14 odd-sized extra chunk is skipped with its pad byte
+audio-format.test.js	V15 WAVE_FORMAT_EXTENSIBLE with the PCM sub-format is accepted
+audio-format.test.js	V2 PCM, 1 channel, 16 kHz, 32000 B/s, block 2, 16-bit
+audio-format.test.js	V3 samples are copied unchanged after the header
+audio-format.test.js	V4 parse round-trip reports format and duration
+audio-format.test.js	V5 stereo and other rates are encoded correctly
+audio-format.test.js	V6 an incomplete trailing frame is dropped
+audio-format.test.js	V7 invalid formats are refused
+audio-format.test.js	V8 a WAV with a LIST chunk before data parses: offset after the chunk, same format and duration
+audio-format.test.js	V9 empty (header-only) recording is rejected
+dictation.test.js	D1 Whisper non-speech tags are removed; speech and ordinary parentheses kept
+dictation.test.js	D10 added dictation changes the draft key (so auto-save runs) and makes a blank form meaningful
+dictation.test.js	D11 the confirmed text is stored by the existing draft store and recovered intact (schema unchanged)
+dictation.test.js	D12 defaults to English; remembers English or Mandarin under its own key
+dictation.test.js	D13 unknown values and storage failures fall back to English without throwing
+dictation.test.js	D2 meaningful text needs a letter or digit in any script
+dictation.test.js	D3 known Whisper inventions are flagged (English and Chinese); real dreams are not
+dictation.test.js	D4 empty dream text: the transcript becomes the text
+dictation.test.js	D5 existing text is kept exactly and the transcript starts a new paragraph
+dictation.test.js	D6 nothing to add leaves the text untouched (same object for forms)
+dictation.test.js	D7 only the dream text changes: title, moods, date, people, tags, mode and Detailed fields are kept
+dictation.test.js	D8 repeated taps add the text once (confirm hands it out once)
+dictation.test.js	D9 cancelled or failed dictation leaves the draft fields identical
+i18n.test.js	CJ1 detection reads the text itself, not the UI locale
+i18n.test.js	CJ2 system Chinese font, no italic, letter spacing 0, no uppercase, moderate weight
+i18n.test.js	CJ3 sizes and line heights: screen/detail title 26–28, body 15–16 at ≈1.6×
+i18n.test.js	CJ4 the original style is not mutated and other properties are kept
+i18n.test.js	CJ5 script detection: Chinese, Japanese, Korean, and the dominant-script rule
+i18n.test.js	CJ6 each CJK script gets its own iOS system font; PingFang SC is never forced on Japanese or Korean
+i18n.test.js	CJ7 Latin typography is untouched: AppText and TextField only switch for mainly-CJK text
+i18n.test.js	CL1 short English titles: one line, two-line Reflection
+i18n.test.js	CL2 long titles take two lines; the Reflection drops to one line and gaps tighten
+i18n.test.js	CL3 Chinese card titles render at 20–22 pt with a 1.3× line height
+i18n.test.js	CL4 compact grid cards hide the Reflection and keep a readable minimum title size
+i18n.test.js	CL5 two title lines plus one Reflection line fit in the space of one title line plus two
+i18n.test.js	CL6 the measured title line count overrides the estimate, so the Reflection never overflows
+i18n.test.js	CL7 long English, Chinese and mixed titles: complete in the data and in the detail view
+i18n.test.js	CV1 semantic sizes follow the revised specification
+i18n.test.js	CV2 sizes keep their order (no inversions) and large text is reduced the most
+i18n.test.js	CV3 the Garden greeting: both lines at the hero size with a tighter title line height
+i18n.test.js	CV4 Garden CTA heading (Chinese 18 pt, balanced if it wraps); Collection title is one line
+i18n.test.js	CV5 grid thumbnails 17–18 pt, growing with the card width
+i18n.test.js	CV6 English typography tokens are unchanged
+i18n.test.js	CV7 Chinese weights: Regular headings and text, Medium section headings and buttons, Semibold only for emphasis
+i18n.test.js	CV8 Japanese and Korean weights are unchanged, and a Chinese weight override never reaches them
+i18n.test.js	DC1 an empty input takes its typography from the placeholder; a non-empty one from its content
+i18n.test.js	DC2 Chinese placeholder, English placeholder, Chinese, English and mixed input
+i18n.test.js	DC3 preferred break hints sit at natural points and never change the text
+i18n.test.js	DC4 Garden CTA: the Chinese column widens up to the artwork, which stays clear (estimate, not a device guarantee)
+i18n.test.js	DC5 Record: Chinese sizes, Medium mode labels, and the last row clears the save-bar fade (Record and Edit)
+i18n.test.js	DC6 Date picker: Chinese sizes, 46 pt rows (Chinese only), and the panel scrolls when it cannot fit
+i18n.test.js	DT1 the specification examples, in both locales
+i18n.test.js	DT2 date-key formatters in both locales (English output unchanged by default)
+i18n.test.js	DT3 timestamps use local time in both locales
+i18n.test.js	DT4 a dream date never shifts a day in any time zone
+i18n.test.js	DV1 every rarity, mood, element, symbol and built-in tag has a label in every locale
+i18n.test.js	DV2 every generateCard symbol, element, title and Reflection template is covered
+i18n.test.js	DV3 English shows every stored value exactly as stored
+i18n.test.js	DV4 user-authored and unknown values pass through unchanged (no partial translation)
+i18n.test.js	DV5 firstSentence handles Latin and CJK punctuation
+i18n.test.js	ED1 the default is English and nothing reads the device language
+i18n.test.js	FT1 the eight approved Chinese sizes are applied exactly where requested
+i18n.test.js	FT2 scope: Calendar rows, emotion/symbol/More chips, the greeting and English typography are unchanged
+i18n.test.js	KC1 every locale has exactly the English keys, with the same kind of value
+i18n.test.js	KC2 every message renders to a non-empty string with no leaked placeholders
+i18n.test.js	KC3 Chinese messages are actually translated (only brand names and numbers stay Latin)
+i18n.test.js	KC4 an unknown locale falls back to English, never to missing keys
+i18n.test.js	KC5 interpolation and counts
+i18n.test.js	LZ1 the sample dream is offered in the current UI language; stored samples are untouched
+i18n.test.js	LZ2 visible error messages follow a language change (stored as message references, not text)
+i18n.test.js	LZ3 internal identifiers stay unchanged in every locale
+i18n.test.js	MC1 Chinese emotion chips and More / Show fewer match the 12.5 pt Symbols/Tags chips
+i18n.test.js	PR1 viewing in Chinese never mutates the stored dream
+i18n.test.js	PR2 a custom title is never translated; English views are identical to the stored values
+i18n.test.js	PR3 an older or edited Reflection is shown exactly as stored
+i18n.test.js	PR4 card numbers and order do not depend on the locale
+i18n.test.js	PR5 draft preview: user text untouched, labels and dates localized
+lifecycle.test.js	LC1 Cancel while recording dismisses the sheet immediately, once; dream text untouched; mic released after
+lifecycle.test.js	LC10 a new recording that fails keeps the previous recording available for transcription
+lifecycle.test.js	LC11 background during microphone startup: never stuck on "Starting"; no capture resumes on its own
+lifecycle.test.js	LC12 background during active recording: audio kept, nothing native in the background, transcribed on return
+lifecycle.test.js	LC13 background during model loading: no inference starts in the background; resumes once on return
+lifecycle.test.js	LC14 background error during inference (e.g. GPU work refused): paused, model reset, transcribed on return
+lifecycle.test.js	LC15 rapid background/foreground with whisper.rn abort semantics: one result, no job hit by a stale abort
+lifecycle.test.js	LC16 cancel, dismissal, failed transcription and repeated confirmation leave the draft as expected
+lifecycle.test.js	LC17 (A) backgrounded while waiting for the microphone: capture never starts; no automatic restart on return
+lifecycle.test.js	LC18 (A) backgrounded while waiting for a previous sheet's cleanup: no capture after the wait
+lifecycle.test.js	LC19 (C) Retry while the previous native job is unresolved: bounded wait → busy (no overlapping job); Retry succeeds once it settles
+lifecycle.test.js	LC2 every exit path ends in exactly one dismissal (✕ during setup, review Discard, Maybe later)
+lifecycle.test.js	LC20 (C) Close from the busy state dismisses safely; native cleanup still completes in order
+lifecycle.test.js	LC3 Add to dream delivers the text before dismissing, exactly once, even with repeated taps
+lifecycle.test.js	LC4 bindVoiceSheet on an already-closed flow dismisses at once; unbinding stops further calls
+lifecycle.test.js	LC5 closing while the microphone start is still pending: dismissed at once; lock held until native start settles
+lifecycle.test.js	LC6 native teardown exceeding the wait: busy (Retry / Close) — no recording, no inference; Retry works once it settles
+lifecycle.test.js	LC7 microphone still held by another session → busy(microphone), never a second capture
+lifecycle.test.js	LC8 cancel then Retry with whisper.rn abort semantics: the retry job is never hit by the old abort
+lifecycle.test.js	LC9 cancel then Record again: the microphone waits for the native job and WAV cleanup; the old recording is kept until replaced
+locale-ui.test.js	DS1 a download started elsewhere is mirrored with real progress and becomes ready without a re-check
+locale-ui.test.js	DS2 whenHeld() is bounded: it rejects instead of hanging when no download is held
+locale-ui.test.js	FM1 storage: GB with one decimal above 1 GB, whole MB below (never "69222 MB")
+locale-ui.test.js	FM2 recording timer is MM:SS
+locale-ui.test.js	LO1 two UI locales, each named in its own language; unknown values rejected
+locale-ui.test.js	LO2 English is the default regardless of the device language; nothing is written on first launch
+locale-ui.test.js	LO3 an existing valid preference is kept (migration from Milestone 3.1); the legacy speech key is left alone
+locale-ui.test.js	LO4 a stored English choice stays English
+locale-ui.test.js	LO5 choosing a UI language persists it under the same key and never touches speech recognition
+locale-ui.test.js	LO6 unreadable or corrupt storage falls back to English without throwing
+locale-ui.test.js	LO7 UI language and speech recognition are independent: the voice flow always requests automatic detection
+locale-ui.test.js	LO8 rapid switching: writes are ordered and the latest choice always wins (no stale overwrite)
+locale-ui.test.js	LO9 a write already in flight cannot land after a newer selection
+locale-ui.test.js	ST1 every locale defines every string (non-empty), with the same keys
+locale-ui.test.js	ST2 Simplified Chinese strings are actually Chinese (all prose keys contain CJK)
+locale-ui.test.js	ST3 the approved first-use copy; no hard-coded recognition languages in setup text
+locale-ui.test.js	ST4 every error code has a localized message in each locale (no English fallback text in Chinese)
+locale-ui.test.js	ST5 accessibility labels and the Speak entry point are localized
+locale-ui.test.js	ST6 privacy notice accurately says on-device and not uploaded, in both languages
+locale-ui.test.js	WV1 always 32 bars, newest last; empty history is flat
+locale-ui.test.js	WV2 silence and room noise (at or below the floor) settle to a flat baseline
+locale-ui.test.js	WV3 driven by the measured levels: louder input → taller bars, monotonic
+locale-ui.test.js	WV4 a single loud moment shows at the right end and is softened, not invented elsewhere
+locale-ui.test.js	WV5 bars added per update come from captured audio time (50 ms per bar)
+model-setup.test.js	MS1 production voice uses multilingual Small Q5_1 only; ~190 MB; no other model
+model-setup.test.js	MS10 duplicate download requests start one download
+model-setup.test.js	MS11 network failure → failed (download-failed), partial removed; Retry succeeds
+model-setup.test.js	MS12 cancel → back to needs-download, nothing kept; can start again
+model-setup.test.js	MS13 not enough free space → failed (insufficient-storage) before any download
+model-setup.test.js	MS14 corrupted download (checksum) → failed, nothing installed; retry downloads again
+model-setup.test.js	MS15 a model evicted after setup is reported again as evicted (markEvicted)
+model-setup.test.js	MS16 a download started elsewhere is shown, not duplicated
+model-setup.test.js	MS2 missing model → needs-download; nothing is downloaded without confirmation
+model-setup.test.js	MS3 ready, verified model → ready (setup bypassed)
+model-setup.test.js	MS4 a leftover Base model (from before the Voice Lab removal) does not satisfy setup
+model-setup.test.js	MS5 model purged by iOS → needs-download (evicted) and the stale record is dropped
+model-setup.test.js	MS6 complete file whose record was purged is re-verified (no re-download)
+model-setup.test.js	MS7 damaged (wrong size) file → needs-download (damaged)
+model-setup.test.js	MS8 leftover partial download is removed on check
+model-setup.test.js	MS9 success: real progress (bytes written / total), verifying, then ready
+models.test.js	C1 cancel mid-download: cancelled, partial removed
+models.test.js	C2 leftover .part from a killed app is never loaded and is cleaned up
+models.test.js	C3 a fresh download replaces a stale partial file
+models.test.js	D1 delete removes file and manifest entry
+models.test.js	D2 re-download after delete works
+models.test.js	D3 delete during download cancels it and leaves nothing
+models.test.js	E1 purged model file with a surviving record reports evicted (not ready)
+models.test.js	E10 every prepareForLoad re-reads the disk (no remembered status)
+models.test.js	E11 verify after eviction (record already dropped) reports model-missing cleanly
+models.test.js	E12 finished partial file purged before verification: fails cleanly (size-mismatch), nothing installed
+models.test.js	E13 reconcile on open drops the record of a purged model
+models.test.js	E14 verify of a model with no file and no record: model-missing
+models.test.js	E2 load is refused with model-evicted (re-download prompt)
+models.test.js	E3 the stale record is dropped after eviction is detected
+models.test.js	E4 re-download after eviction works
+models.test.js	E5 whole folder purged: not downloaded, load refused, no crash
+models.test.js	E6 download recreates the folder after a purge
+models.test.js	E7 purged manifest: file is untrusted until re-verified
+models.test.js	E8 unverified file is never loaded
+models.test.js	E9 verify re-hashes and restores the record without re-downloading
+models.test.js	I1 wrong SHA-256: rejected, partial removed, nothing installed
+models.test.js	I2 back to not-downloaded after failure
+models.test.js	I3 wrong size: rejected before hashing, partial removed
+models.test.js	I4 network failure: download-failed, partial removed
+models.test.js	I5 not enough space: refused before downloading
+models.test.js	I6 free-space rule: model + 64 MiB headroom
+models.test.js	K1 catalog passes structural checks
+models.test.js	K3 small-q5_1 = verified size and SHA-256
+models.test.js	K4 URL pinned to the immutable revision
+models.test.js	K5 the catalog holds only the production model (the development Base model is gone)
+models.test.js	K6 bad hash / English-only file are flagged
+models.test.js	K7 unknown model -> model-unknown
+models.test.js	L1 local files accepted
+models.test.js	L2 remote, data and empty URIs refused
+models.test.js	L3 errors normalised, existing codes kept
+models.test.js	L4 every error code has a message; offline/eviction messages mention internet and manual writing
+models.test.js	M1 starts not downloaded
+models.test.js	M2 status reports downloading while active
+models.test.js	M3 a second concurrent download is refused
+models.test.js	M4 verified model is ready at a local file URI
+models.test.js	M5 progress then verifying reported
+models.test.js	M6 downloads the pinned URL to .part, then renames into place
+models.test.js	M7 no .part left; manifest records the verified hash
+models.test.js	M8 prepareForLoad returns the verified local file
+models.test.js	M9 downloading a ready model does not download again
+models.test.js	R1 deleting the model leaves other files (a leftover Base model, unrelated files) untouched
+models.test.js	R2 deleting after the folder was purged does not throw
+models.test.js	R3 model, manifest and partial names are allowed
+models.test.js	R4 paths, traversal and hidden names are refused
+models.test.js	U1 a file without a verified manifest entry is untrusted
+models.test.js	U2 untrusted model cannot be loaded
+models.test.js	U3 verify() re-hashes and trusts a matching file
+models.test.js	U4 truncated file is untrusted (size)
+models.test.js	U5 corrupted file fails verify, is deleted
+models.test.js	U6 corrupt manifest trusts nothing
+models.test.js	U7 a file verified for another revision is untrusted
+models.test.js	U8 downloading over an untrusted file replaces it with a verified one
+models.test.js	X1 record with a different SHA-256 than the catalog: untrusted
+models.test.js	X2 record with a different size: untrusted
+models.test.js	X3 record for another file name: untrusted
+models.test.js	X4 record with a wrong field type: ignored
+models.test.js	X5 wrong version / non-object / empty manifests trust nothing
+models.test.js	X6 a leftover record of the removed Base model never vouches for Small, and does not break parsing
+recording-files.test.js	F1 names are rec-<13-digit ms>-<8 chars>.wav and match the pattern
+recording-files.test.js	F10 release frees and deletes one recording; unsafe names are refused and nothing is deleted
+recording-files.test.js	F11 cleanup removes orphaned recordings only, keeps kept names and unrelated files
+recording-files.test.js	F12 cleanup tolerates a purged folder and failing deletes
+recording-files.test.js	F13 a file a transcription is still reading is never removed by cleanup (closing / re-opening the voice sheet)
+recording-files.test.js	F14 a failed save is not left marked in use
+recording-files.test.js	F2 different random suffixes give different names in the same millisecond
+recording-files.test.js	F3 traversal, other folders and non-recording files are refused
+recording-files.test.js	F4 recordings use their own cache folder, separate from models and samples
+recording-files.test.js	F5 save writes a valid 16 kHz mono 16-bit WAV and confirms it on disk
+recording-files.test.js	F6 an empty recording is refused before anything is written
+recording-files.test.js	F7 a short (failed) write is removed and reported as recording-file-failed
+recording-files.test.js	F8 a write error (disk full) leaves nothing behind
+recording-files.test.js	F9 name collisions are retried with a new suffix and never overwrite
+recording-session.test.js	S1 start → recording → stop → recorded with measured duration and level
+recording-session.test.js	S10 auto-stop at 60 s keeps exactly 60 s (memory bounded)
+recording-session.test.js	S11 wall-clock limit also stops a stream that under-delivers
+recording-session.test.js	S12 a recording shorter than 0.5 s fails as recording-empty
+recording-session.test.js	S13 stop with no audio at all fails as recording-empty
+recording-session.test.js	S14 unexpected native format is discarded (recording-format) and the microphone released
+recording-session.test.js	S15 stream that stops delivering (call, Siri) fails as recording-interrupted
+recording-session.test.js	S16 microphone that never delivers audio fails after the first-buffer timeout
+recording-session.test.js	S17 native start failure → recording-start-failed, nothing left running
+recording-session.test.js	S18 going to the background stops and keeps the audio (reason: background)
+recording-session.test.js	S19 cancel discards the audio and releases the microphone
+recording-session.test.js	S2 timer and meter update while recording
+recording-session.test.js	S20 cancel during the permission prompt: microphone never starts
+recording-session.test.js	S21 cancel while the microphone is starting: the late handle is stopped at once
+recording-session.test.js	S22 background during the permission prompt cancels
+recording-session.test.js	S23 a second start while recording is refused and does not disturb the recording
+recording-session.test.js	S24 a second session cannot take the microphone while one is active
+recording-session.test.js	S25 late chunks after stop or cancel are ignored
+recording-session.test.js	S26 repeated start/stop cycles release every microphone handle
+recording-session.test.js	S27 a failing native stop still finishes the recording and frees the session
+recording-session.test.js	S28 dispose while recording (closing the voice sheet) cancels, releases and silences listeners
+recording-session.test.js	S29 discard returns a finished session to idle; it does nothing while active
+recording-session.test.js	S3 silence is recorded but flagged as silent
+recording-session.test.js	S30 cancel during a slow stop keeps the microphone locked until the native stop and session restore finish
+recording-session.test.js	S31 a failure keeps the lock until its native release finishes, then frees it
+recording-session.test.js	S32 a throwing listener does not break capture
+recording-session.test.js	S33 waveform levels come from captured audio: loud > quiet, silence = 0, history bounded
+recording-session.test.js	S34 chunkMeterLevels splits a buffer into equal windows
+recording-session.test.js	S35 a native start that never answers fails in time but keeps the microphone locked until it settles
+recording-session.test.js	S36 whenMicrophoneFree resolves immediately when nothing holds the microphone
+recording-session.test.js	S4 undetermined → prompt → granted starts recording
+recording-session.test.js	S5 prompt declined → failed with mic-permission-denied, microphone never started
+recording-session.test.js	S6 already blocked (or restricted): no prompt, clear error
+recording-session.test.js	S7 permission lookup failure → mic-unavailable
+recording-session.test.js	S8 permission is only requested when recording starts (refresh never prompts)
+recording-session.test.js	S9 Expo permission responses map to granted / undetermined / denied / blocked
+script-conversion.test.js	SC1 Traditional Chinese becomes Simplified
+script-conversion.test.js	SC10 conversion failure: the original transcript is shown and the user can continue
+script-conversion.test.js	SC11 English and Japanese transcripts are presented exactly as Whisper wrote them
+script-conversion.test.js	SC12 existing dream text and drafts are never converted: dictation is only appended
+script-conversion.test.js	SC2 Simplified Chinese is left as it is
+script-conversion.test.js	SC3 English and other languages pass through unchanged
+script-conversion.test.js	SC4 Japanese (kana or detected "ja") and Korean are never converted — kanji keep their forms
+script-conversion.test.js	SC5 mixed Chinese and English: only the Chinese characters change; words are never replaced
+script-conversion.test.js	SC6 a failing converter keeps the original transcript
+script-conversion.test.js	SC7 the converter is built once, works offline and is independent of the UI language
+script-conversion.test.js	SC8 a Chinese transcript is presented in Simplified characters; the raw Whisper output is kept
+script-conversion.test.js	SC9 the user's edits are never converted, and confirming returns exactly what they typed
+script-conversion.test.js	WR1 always auto-detect, never translate, 2 threads — nothing can configure them
+script-conversion.test.js	WR2 the production voice path never reads the UI language or a stored speech language
+serial-engine.test.js	SE1 without the queue, a late abort of job 1 kills job 2 (the suspected device failure)
+serial-engine.test.js	SE2 through the serial queue the next job waits for the earlier abort; it is never hit
+serial-engine.test.js	SE3 load, transcription and release run strictly one after another, in call order
+serial-engine.test.js	SE4 a job stopped before its turn never reaches native code
+serial-engine.test.js	SE5 a stop after the job finished is ignored (cannot abort a later job)
+serial-engine.test.js	SE6 beforeStart is checked at the front of the queue (e.g. app went to the background meanwhile)
+serial-engine.test.js	SE7 ensureLoaded loads once, resolves the model location inside the queue, and reuses the loaded model
+serial-engine.test.js	SE8 whenIdle resolves only when nothing is queued or running; serialEngine() returns one shared queue
+voice-flow.test.js	VF1 ready model: the microphone opens directly (no setup), permission asked only now
+voice-flow.test.js	VF10 model purged after setup: error asks to download again; after download the kept recording is transcribed
+voice-flow.test.js	VF11 no meaningful text ([BLANK_AUDIO]) → no-speech with Retry / Record again
+voice-flow.test.js	VF12 silent recording or a known invented phrase → review with a hallucination warning
+voice-flow.test.js	VF13 microphone permission denied → mic-error, no engine work
+voice-flow.test.js	VF14 Cancel while recording discards and closes; microphone released, nothing transcribed
+voice-flow.test.js	VF15 Add to Dream returns the reviewed text exactly once, then the flow is closed
+voice-flow.test.js	VF16 edited text is what gets added (trimmed); empty text cannot be added
+voice-flow.test.js	VF17 Record again records anew, keeping the previous recording until the new one replaces it; Discard closes without text
+voice-flow.test.js	VF18 every transcription requests automatic language detection; a legacy stored language is ignored
+voice-flow.test.js	VF19 the flow offers no language control; recognition stays automatic across retries
+voice-flow.test.js	VF2 missing model: setup first, microphone untouched; Download → ready → Start recording
+voice-flow.test.js	VF20 backgrounded during transcription: abort, pause, then resume automatically when active
+voice-flow.test.js	VF21 backgrounded while recording: recording stops and keeps audio; transcription waits for the foreground
+voice-flow.test.js	VF22 closing during transcription: abort → native settles → WAV deleted → engine released (in that order)
+voice-flow.test.js	VF23 reopening while the previous flow is still releasing waits for it (no overlap, mic free)
+voice-flow.test.js	VF24 orphaned WAVs are cleaned on open; a file still in use is never deleted
+voice-flow.test.js	VF25 dispose while the microphone start is still pending keeps the lock until native settles
+voice-flow.test.js	VF26 "inactive" (permission prompt, Control Center) never pauses transcription
+voice-flow.test.js	VF27 Continue writing: closing the sheet keeps the download going; reopening shows real progress, then ready
+voice-flow.test.js	VF28 rapid background/foreground toggles during transcription: one result, no overlapping native jobs
+voice-flow.test.js	VF3 Maybe Later from setup: closes, nothing downloaded, nothing recorded
+voice-flow.test.js	VF4 Start recording is refused while the model is not ready
+voice-flow.test.js	VF5 no inference while recording; after Finish: Small loads (Metal requested), 2 threads, review
+voice-flow.test.js	VF6 the temporary WAV exists only while the native job runs, and is deleted after it settles
+voice-flow.test.js	VF7 cancel transcription: file kept until the native abort settles; recording kept for Retry
+voice-flow.test.js	VF8 retry while the previous native job is still settling never overlaps jobs; only the newest result counts
+voice-flow.test.js	VF9 transcription failure keeps the recording; Retry works without recording again
+whisper-engine.test.js	G1 load reports measured time and the actual GPU state/reason from the context
+whisper-engine.test.js	G2 transcription passes language and maxThreads; segments convert to milliseconds
+whisper-engine.test.js	G3 remote audio and models are refused before reaching whisper.rn
+whisper-engine.test.js	G4 one job at a time: a second transcription while busy is refused
+whisper-engine.test.js	G5 production recognition: language "auto" (whisper.rn otherwise defaults to "en") and translate false, 2 threads

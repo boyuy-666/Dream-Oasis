@@ -1,6 +1,6 @@
 // The Whisper engine adapter with whisper.rn stubbed (G). Moved from comparison.test.js when the
 // Voice Lab and its Base/Small comparison runner were removed (Phase 1); fixtures use Small Q5_1.
-require('./register');
+require('../helpers/register');
 const { describe, test } = require('node:test');
 const assert = require('node:assert/strict');
 const Module = require('node:module');

@@ -2,7 +2,7 @@
 // model manager (download, verification, cancellation, eviction, metadata, deletion scope).
 // Phase 1 (Voice Lab removal): the generic model-manager tests use the production model, Small
 // Q5_1, as their fixture (they used the removed development model Base Q5_1).
-require('./register');
+require('../helpers/register');
 const { describe, test } = require('node:test');
 const assert = require('node:assert/strict');
 
