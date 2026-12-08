@@ -482,9 +482,66 @@ After the full migration, the suite is expected to hold roughly 430–460 tests,
       just to reach a 100 % mutation score.
 - **Production defects:** none found in `dreamDates.ts` within the migrated scope. The
   both-dates-invalid fallback to today remains untested by design (Unknown Date, Phase 3.1).
-- **Limitations:** the zone matrix has been validated only on Linux (Node 22.23.4). On Windows,
+- **Limitations:** the zone matrix was validated on Linux (Node 22.23.4). The owner reported
+  the Windows validation of 3.0.4.2 as passed. macOS has not been run. On any platform,
   `runInTimeZone` fails loudly, rather than passing, if `TZ` or the ICU zone data is not
-  honoured. That must be confirmed on the owner's Windows machine.
+  honoured.
+- **Committed:** `5a31b98`.
+
+**3.0.4.3 Mood Selection: implemented and validated, awaiting owner approval to commit.**
+
+- **Migrated checks:** all 35 checks assigned to this subphase (HR-MOODS-01…31, 41, 42, 45, 46;
+  all MIGRATE). No classification changed, and the totals are still 161 / 21 / 5 / 2 = 189.
+  HR-MOODS-32…40 and 47 (edit) stay with 3.0.4.4, and HR-MOODS-43 and 44 (card generation) with
+  3.0.4.7.
+- **New tests:** `tests/dreams/mood-selection.test.js`, 22 tests (MS1–MS22) in 5 suites:
+  catalogue, selection, form-versus-saved validation, stored-record reading, labels and views.
+  - The expected catalogue (keys, English labels, order) is written out in the test, never
+    derived from `src/data/moods.ts`.
+  - `EMPTY_MOODS_ERROR` is asserted by identity. The other validation errors are only asserted
+    to be errors that are not the empty-selection sentinel, so no English prose is frozen.
+  - Inputs are frozen arrays and deep-frozen records (`tests/fixtures/dreams.js`, unchanged), so
+    any mutation throws. Stored records are also compared before and after reading.
+- **Additional coverage, not counted among the 189 historical checks:**
+  - Every unselected mood refused at the limit.
+  - Every mood toggled against four different selections, checking immutability and that a new
+    array is returned.
+  - Selection order independent of catalogue order.
+  - Non-array inputs (string, null, number, array-like object).
+  - Wrong-case keys.
+  - Modern records whose `mood` differs from `moods`.
+  - Unreadable modern moods falling back to the stored mood value.
+  - An empty `mood` shown as Unknown.
+  - English view labels for all five newest moods.
+- **Mutation checks**, run on a scratch copy (production hashes unchanged): all 16 mutants were
+  detected.
+  - Peaceful as the default.
+  - Four moods allowed.
+  - The limit replacing a mood.
+  - Prepended order.
+  - The final mood not removable.
+  - Duplicates allowed.
+  - Legacy `mood` preferred over valid `moods`.
+  - An invented Peaceful.
+  - An empty selection saved.
+  - No cap on stored moods.
+  - Order-insensitive `sameMoods`.
+  - An unknown label shown as Curious.
+  - Input mutation.
+  - Eerie back among the visible moods.
+  - A view showing Peaceful for a missing mood.
+  - Unsupported moods accepted.
+- **Production defects:** none found.
+- **Follow-up for Phase 3.5 Legacy Cleanup:** `moodSelection.moodLabel` (English-only) appears
+  unused by production code. `MoodSelector` defines its own locale-aware `moodLabel` via
+  `i18n/domain.moodLabelFor`, and views use `moodLabelFor` directly. HR-MOODS-30 (MS20) still
+  protects the exported function. Review it in Phase 3.5. If it is removed, update HR-MOODS-30's
+  row in `check-mapping.tsv` with an explicit justification at the same time; do not simply
+  delete the test.
+- **Follow-up for Phase 3.1 storage integrity:** a mismatch between a record's legacy `mood` and
+  its modern `moods[0]` remains a storage-integrity consideration. `effectiveMoods` reads `moods`
+  and leaves the record as stored, and these tests accept that. No record is repaired or
+  rewritten during this test migration.
 
 **Implementation order and rationale:**
 
