@@ -6,11 +6,10 @@ const assert = require('node:assert/strict');
 const { RecordingStore, isRecordingFileName, newRecordingFileName, RECORDINGS_DIR_NAME } = require('@/voice/audio/recordingFiles');
 const { parseWav } = require('@/voice/audio/wav');
 const { VoiceError } = require('@/voice/errors');
+const { syncErrorCode } = require('../helpers/errors');
 
 const FORMAT = { sampleRate: 16000, channels: 1 };
-const codeOf = (fn) => {
-  try { fn(); return null; } catch (e) { return e instanceof VoiceError ? e.code : String(e); }
-};
+const codeOf = (fn) => syncErrorCode(fn, VoiceError);
 
 /** In-memory RecordingFileSystem; `files` maps names to bytes. */
 function fakeFs() {

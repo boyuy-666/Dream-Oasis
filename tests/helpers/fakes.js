@@ -1,29 +1,8 @@
-// Shared in-memory fakes for the Milestone 3 voice-flow tests (not a test file itself).
+// Voice-specific in-memory fakes (not a test file itself): model and recording file systems,
+// capture driver and speech engines. Generic helpers live in ./async.js, ./storage.js and
+// ./errors.js; see ./README.md.
 const C = require('@/voice/models/catalog');
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const flush = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
-
-/**
- * Waits until `condition()` is true, checking after every turn of the event loop. Bounded: fails
- * with `description` after `timeoutMs` instead of hanging. Use this, never a fixed sleep, before
- * asserting on asynchronous progress (timer granularity differs between machines; ~15.6 ms on Windows).
- */
-async function waitFor(condition, description, timeoutMs = 5000) {
-  const deadline = Date.now() + timeoutMs;
-  while (!condition()) {
-    if (Date.now() > deadline) throw new Error(`timed out after ${timeoutMs} ms waiting for: ${description}`);
-    await new Promise((r) => setImmediate(r));
-    if (!condition()) await sleep(1);
-  }
-}
-
-/** A promise the test resolves by hand (deterministic stand-in for slow native work). */
-function gate() {
-  let open;
-  const promise = new Promise((r) => { open = r; });
-  return { promise, open };
-}
+const { sleep } = require('./async');
 
 /** ModelFileSystem with scripted downloads (same behaviour as the Milestone 1 tests). */
 function fakeModelFs(o = {}) {
@@ -166,11 +145,6 @@ function fakeEngine(o = {}) {
   return e;
 }
 
-function memoryStorage() {
-  const map = new Map();
-  return { map, async getItem(k) { return map.has(k) ? map.get(k) : null; }, async setItem(k, v) { map.set(k, v); }, async removeItem(k) { map.delete(k); } };
-}
-
 /**
  * Engine with whisper.rn 0.7.4's native abort semantics: `stop()` asks the context to abort
  * whichever job is *active when the abort runs* (not only its own job), and the abort runs on
@@ -217,4 +191,4 @@ function whisperLikeEngine(o = {}) {
   return e;
 }
 
-module.exports = { sleep, flush, waitFor, gate, whisperLikeEngine, fakeModelFs, fakeRecordingFs, fakeDriver, fakeEngine, memoryStorage };
+module.exports = { whisperLikeEngine, fakeModelFs, fakeRecordingFs, fakeDriver, fakeEngine };

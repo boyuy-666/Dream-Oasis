@@ -14,7 +14,8 @@ const { ModelSetup } = require('@/voice/flow/modelSetup');
 const { VoiceFlow, voiceTeardownSettled, PRODUCTION_RECOGNITION, VOICE_THREADS } = require('@/voice/flow/voiceFlow');
 const { RecordingSession, whenMicrophoneFree } = require('@/voice/audio/recordingSession');
 const { RecordingStore } = require('@/voice/audio/recordingFiles');
-const { fakeModelFs, fakeRecordingFs, fakeDriver, fakeEngine, waitFor } = require('../helpers/fakes');
+const { fakeModelFs, fakeRecordingFs, fakeDriver, fakeEngine } = require('../helpers/fakes');
+const { waitFor } = require('../helpers/async');
 
 const TRADITIONAL = '我夢見了一座圖書館，裡面的書都在飛。';
 const SIMPLIFIED = '我梦见了一座图书馆，里面的书都在飞。';

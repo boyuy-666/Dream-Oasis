@@ -5,10 +5,11 @@ const assert = require('node:assert/strict');
 
 const { RecordingSession, isMicrophoneBusy, whenMicrophoneFree, LEVEL_HISTORY } = require('@/voice/audio/recordingSession');
 const { chunkMeterLevels } = require('@/voice/audio/pcm');
-const { waitFor } = require('../helpers/fakes');
+const { waitFor, nextTurn } = require('../helpers/async');
 const { toMicPermission } = require('@/voice/audio/permission');
 
-const flush = () => new Promise((r) => setImmediate(r));
+/** One event-loop turn — deliberately not the shared three-turn `flush()` (these tests depend on it). */
+const flush = nextTurn;
 
 /** Manual clock: `advance(ms)` moves time and fires due interval callbacks. */
 function manualClock() {

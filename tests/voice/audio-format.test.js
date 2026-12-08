@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const pcm = require('@/voice/audio/pcm');
 const { encodeWav, parseWav, WAV_HEADER_BYTES } = require('@/voice/audio/wav');
 const { VoiceError } = require('@/voice/errors');
+const { syncErrorCode } = require('../helpers/errors');
 
 const FORMAT = pcm.TARGET_FORMAT;
 
@@ -20,9 +21,7 @@ function sine(amplitude, ms, hz = 440, sampleRate = 16000) {
   const n = Math.round((ms * sampleRate) / 1000);
   return int16Bytes(Array.from({ length: n }, (_, i) => Math.round(amplitude * 32767 * Math.sin((2 * Math.PI * hz * i) / sampleRate))));
 }
-const codeOf = (fn) => {
-  try { fn(); return null; } catch (e) { return e instanceof VoiceError ? e.code : String(e); }
-};
+const codeOf = (fn) => syncErrorCode(fn, VoiceError);
 
 describe('PCM format and durations', () => {
   test('P1 target format is 16 kHz mono signed 16-bit, 60 s limit', () => {

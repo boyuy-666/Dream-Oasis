@@ -7,7 +7,7 @@ const { cleanTranscript, hasMeaningfulText, looksLikeHallucination, appendTransc
 const { loadVoiceLanguage, saveVoiceLanguage, parseVoiceLanguage, VOICE_LANGUAGE_KEY } = require('@/voice/preferences');
 const { blankFields, fieldsKey, isMeaningful, toDraft, parseDraft, DRAFT_KEY } = require('@/utils/dreamDraft');
 const { createDraftStore } = require('@/utils/draftStore');
-const { memoryStorage } = require('../helpers/fakes');
+const { memoryStorage } = require('../helpers/storage');
 
 describe('transcript cleaning', () => {
   test('D1 Whisper non-speech tags are removed; speech and ordinary parentheses kept', () => {

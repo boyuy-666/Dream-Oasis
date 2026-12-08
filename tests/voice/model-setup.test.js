@@ -6,7 +6,8 @@ const assert = require('node:assert/strict');
 const C = require('@/voice/models/catalog');
 const { ModelManager, MANIFEST_FILE } = require('@/voice/models/modelManager');
 const { ModelSetup } = require('@/voice/flow/modelSetup');
-const { fakeModelFs, flush, waitFor } = require('../helpers/fakes');
+const { fakeModelFs } = require('../helpers/fakes');
+const { flush, waitFor } = require('../helpers/async');
 
 const small = C.getModelSpec('small-q5_1');
 const until = async (setup, kind, ms = 5000) => {

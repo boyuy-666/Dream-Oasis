@@ -13,7 +13,9 @@ const { RecordingStore } = require('@/voice/audio/recordingFiles');
 const { addDictationToForm } = require('@/voice/transcript');
 const { blankFields, fieldsKey, toDraft, parseDraft, DRAFT_KEY } = require('@/utils/dreamDraft');
 const { createDraftStore } = require('@/utils/draftStore');
-const { fakeModelFs, fakeRecordingFs, fakeDriver, fakeEngine, whisperLikeEngine, memoryStorage, flush, waitFor, gate } = require('../helpers/fakes');
+const { fakeModelFs, fakeRecordingFs, fakeDriver, fakeEngine, whisperLikeEngine } = require('../helpers/fakes');
+const { flush, waitFor, gate } = require('../helpers/async');
+const { memoryStorage } = require('../helpers/storage');
 
 /** Everything a test created, so a failing test cannot leave the microphone or engine busy for the next one. */
 const created = { flows: [], drivers: [] };

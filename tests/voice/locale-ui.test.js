@@ -13,7 +13,9 @@ const { shapeWaveform, barsAdded, WAVEFORM_BARS, NOISE_FLOOR } = require('@/voic
 const { ModelManager } = require('@/voice/models/modelManager');
 const { ModelSetup } = require('@/voice/flow/modelSetup');
 const { VoiceFlow } = require('@/voice/flow/voiceFlow');
-const { memoryStorage, fakeModelFs, waitFor } = require('../helpers/fakes');
+const { fakeModelFs } = require('../helpers/fakes');
+const { waitFor } = require('../helpers/async');
+const { memoryStorage } = require('../helpers/storage');
 
 const CJK = /[一-鿿]/;
 

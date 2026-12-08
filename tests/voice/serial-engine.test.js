@@ -4,7 +4,8 @@ const { describe, test } = require('node:test');
 const assert = require('node:assert/strict');
 
 const { SerialSpeechEngine, serialEngine } = require('@/voice/engine/serialEngine');
-const { whisperLikeEngine, gate, waitFor, flush } = require('../helpers/fakes');
+const { whisperLikeEngine } = require('../helpers/fakes');
+const { gate, waitFor, flush } = require('../helpers/async');
 
 const opts = { language: 'en', threads: 2 };
 

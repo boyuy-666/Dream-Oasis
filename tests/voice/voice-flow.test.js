@@ -10,7 +10,9 @@ const { VoiceFlow, voiceTeardownSettled } = require('@/voice/flow/voiceFlow');
 const { RecordingSession, whenMicrophoneFree, isMicrophoneBusy } = require('@/voice/audio/recordingSession');
 const { RecordingStore } = require('@/voice/audio/recordingFiles');
 const { VOICE_LANGUAGE_KEY } = require('@/voice/preferences');
-const { fakeModelFs, fakeRecordingFs, fakeDriver, fakeEngine, memoryStorage, flush, waitFor, gate } = require('../helpers/fakes');
+const { fakeModelFs, fakeRecordingFs, fakeDriver, fakeEngine } = require('../helpers/fakes');
+const { flush, waitFor, gate } = require('../helpers/async');
+const { memoryStorage } = require('../helpers/storage');
 
 const small = C.getModelSpec('small-q5_1');
 

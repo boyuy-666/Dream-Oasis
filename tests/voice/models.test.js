@@ -11,7 +11,7 @@ const { ModelManager, MANIFEST_FILE, partName, requiredFreeBytes, parseManifest,
 const { VoiceError, toVoiceError, VOICE_ERROR_MESSAGES } = require('@/voice/errors');
 const { isLocalFileUri } = require('@/voice/engine/types');
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const { sleep } = require('../helpers/async');
 /** Resolves to 'resolved' or the VoiceError code a promise rejected with. */
 const code = async (p) => {
   try { await p; return 'resolved'; } catch (e) { return e instanceof VoiceError ? e.code : 'non-voice:' + e; }
