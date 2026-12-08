@@ -31,7 +31,7 @@ export function Segmented<T extends string>({ options, value, onChange, accessib
         return (
           <Pressable key={o.key} style={styles.option} accessibilityRole="tab" accessibilityState={{ selected }}
             onPress={() => { if (!selected) { Haptics.selectionAsync().catch(() => {}); onChange(o.key); } }}>
-            <AppText variant="small" color={selected ? colors.text : colors.textSecondary} style={styles.label}>{o.label}</AppText>
+            <AppText variant="small" color={selected ? colors.text : colors.textSecondary} style={styles.label} cjkWeight="500">{o.label}</AppText>
           </Pressable>
         );
       })}

@@ -1,6 +1,7 @@
 import React from 'react';
 import { View } from 'react-native';
 
+import { useI18n } from '@/i18n/useI18n';
 import { Button } from './Button';
 import { DangerAction, DialogError, GardenDialog } from './GardenDialog';
 
@@ -16,20 +17,21 @@ interface Props {
 
 /** Shown when leaving Record with an unfinished dream. Backdrop / Android back = Keep Editing. */
 export function RecordExitDraftDialog({ visible, busy, error, onKeepDraft, onKeepEditing, onDiscard }: Props) {
+  const { t } = useI18n();
   const keepEditing = () => { if (!busy) onKeepEditing(); };
   return (
     <GardenDialog
       visible={visible}
-      title="Leave this dream?"
-      description="Your unfinished dream can be saved as a draft so you can continue it later."
+      title={t.dialogs.leaveTitle}
+      description={t.dialogs.leaveBody}
       onDismiss={keepEditing}
-      dismissLabel="Keep editing"
+      dismissLabel={t.dialogs.keepEditingA11y}
     >
       <DialogError message={error} />
       <View style={{ gap: 10 }}>
-        <Button label="Keep Draft & Exit" onPress={onKeepDraft} loading={busy === 'keeping'} loadingLabel="Saving draft…" disabled={busy === 'discarding'} accessibilityHint="Saves your unfinished dream on this device, then returns to the garden" />
-        <Button label="Keep Editing" variant="secondary" onPress={keepEditing} disabled={!!busy} />
-        <DangerAction label="Discard Draft" hint="Permanently removes this unfinished dream" onPress={onDiscard} busy={busy === 'discarding'} busyLabel="Discarding…" disabled={busy === 'keeping'} />
+        <Button label={t.dialogs.keepDraftExit} onPress={onKeepDraft} loading={busy === 'keeping'} loadingLabel={t.dialogs.savingDraft} disabled={busy === 'discarding'} accessibilityHint={t.dialogs.keepDraftHint} />
+        <Button label={t.dialogs.keepEditing} variant="secondary" onPress={keepEditing} disabled={!!busy} />
+        <DangerAction label={t.dialogs.discardDraft} hint={t.dialogs.discardDraftHint} onPress={onDiscard} busy={busy === 'discarding'} busyLabel={t.dialogs.discarding} disabled={busy === 'keeping'} />
       </View>
     </GardenDialog>
   );

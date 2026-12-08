@@ -8,6 +8,8 @@
  * local date with `toISOString().slice(0, 10)` (that is the UTC date).
  */
 
+import type { AppLocale } from '@/i18n/locale';
+
 export type DateKey = string;
 export interface MonthRef { year: number; month: number } // month: 1–12
 
@@ -17,6 +19,14 @@ const WEEKDAYS_LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', '
 /** Monday-first weekday labels for calendar headers. */
 export const WEEKDAY_LABELS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
 export const WEEKDAY_NAMES = WEEKDAYS_LONG;
+const WEEKDAY_LABELS_ZH = ['一', '二', '三', '四', '五', '六', '日'];
+const WEEKDAY_NAMES_ZH = ['星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日'];
+
+/** Monday-first short weekday labels for a locale. */
+export const weekdayLabels = (locale: AppLocale = 'en') => (locale === 'zh-Hans' ? WEEKDAY_LABELS_ZH : WEEKDAY_LABELS);
+/** Monday-first full weekday names for a locale. */
+export const weekdayNames = (locale: AppLocale = 'en') => (locale === 'zh-Hans' ? WEEKDAY_NAMES_ZH : WEEKDAY_NAMES);
+const zh = (locale: AppLocale) => locale === 'zh-Hans';
 
 const pad = (n: number, width = 2) => String(n).padStart(width, '0');
 const KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -77,38 +87,47 @@ export function weekdayIndex(key: DateKey): number {
 }
 
 // ---------- formatting ----------
-/** "Oct 20, 2026" */
-export function formatKeyMedium(key: DateKey): string {
-  const p = parseKey(key);
-  return p ? `${MONTHS_SHORT[p.month - 1]} ${p.day}, ${p.year}` : '';
-}
-/** "October 20, 2026" */
-export function formatKeyLong(key: DateKey): string {
-  const p = parseKey(key);
-  return p ? `${MONTHS_LONG[p.month - 1]} ${p.day}, ${p.year}` : '';
-}
-/** "Tuesday, November 17" */
-export function formatKeyWeekday(key: DateKey): string {
-  const p = parseKey(key);
-  return p ? `${WEEKDAYS_LONG[weekdayIndex(key)]}, ${MONTHS_LONG[p.month - 1]} ${p.day}` : '';
-}
-/** Card-face formats, matching the existing card style: "16 Nov" / "16 Nov 2026". */
-export function formatKeyCardShort(key: DateKey): string {
-  const p = parseKey(key);
-  return p ? `${p.day} ${MONTHS_SHORT[p.month - 1]}` : '';
-}
-export function formatKeyCardLong(key: DateKey): string {
-  const p = parseKey(key);
-  return p ? `${p.day} ${MONTHS_SHORT[p.month - 1]} ${p.year}` : '';
-}
-/** Date chip: "Today · Nov 17", "Yesterday · Nov 16", otherwise "Oct 20, 2026". */
-export function formatDreamDateChip(key: DateKey, now: Date = new Date()): string {
+// Every formatter reads the key's own calendar components (never a UTC Date), so a dream date
+// can never shift a day. `locale` defaults to English with unchanged output.
+/** "Oct 20, 2026" · "2026年10月20日" */
+export function formatKeyMedium(key: DateKey, locale: AppLocale = 'en'): string {
   const p = parseKey(key);
   if (!p) return '';
-  const short = `${MONTHS_SHORT[p.month - 1]} ${p.day}`;
-  if (key === todayKey(now)) return `Today · ${short}`;
-  if (key === yesterdayKey(now)) return `Yesterday · ${short}`;
-  return formatKeyMedium(key);
+  return zh(locale) ? `${p.year}年${p.month}月${p.day}日` : `${MONTHS_SHORT[p.month - 1]} ${p.day}, ${p.year}`;
+}
+/** "October 20, 2026" · "2026年10月20日" */
+export function formatKeyLong(key: DateKey, locale: AppLocale = 'en'): string {
+  const p = parseKey(key);
+  if (!p) return '';
+  return zh(locale) ? `${p.year}年${p.month}月${p.day}日` : `${MONTHS_LONG[p.month - 1]} ${p.day}, ${p.year}`;
+}
+/** "Tuesday, November 17" · "11月17日 星期二" */
+export function formatKeyWeekday(key: DateKey, locale: AppLocale = 'en'): string {
+  const p = parseKey(key);
+  if (!p) return '';
+  return zh(locale)
+    ? `${p.month}月${p.day}日 ${WEEKDAY_NAMES_ZH[weekdayIndex(key)]}`
+    : `${WEEKDAYS_LONG[weekdayIndex(key)]}, ${MONTHS_LONG[p.month - 1]} ${p.day}`;
+}
+/** Card-face formats, matching the existing card style: "16 Nov" / "16 Nov 2026" · "11月16日" / "2026年11月16日". */
+export function formatKeyCardShort(key: DateKey, locale: AppLocale = 'en'): string {
+  const p = parseKey(key);
+  if (!p) return '';
+  return zh(locale) ? `${p.month}月${p.day}日` : `${p.day} ${MONTHS_SHORT[p.month - 1]}`;
+}
+export function formatKeyCardLong(key: DateKey, locale: AppLocale = 'en'): string {
+  const p = parseKey(key);
+  if (!p) return '';
+  return zh(locale) ? `${p.year}年${p.month}月${p.day}日` : `${p.day} ${MONTHS_SHORT[p.month - 1]} ${p.year}`;
+}
+/** Date chip: "Today · Nov 17", "Yesterday · Nov 16", otherwise "Oct 20, 2026" (zh: 今天 · 11月17日 …). */
+export function formatDreamDateChip(key: DateKey, now: Date = new Date(), locale: AppLocale = 'en'): string {
+  const p = parseKey(key);
+  if (!p) return '';
+  const short = zh(locale) ? `${p.month}月${p.day}日` : `${MONTHS_SHORT[p.month - 1]} ${p.day}`;
+  if (key === todayKey(now)) return `${zh(locale) ? '今天' : 'Today'} · ${short}`;
+  if (key === yesterdayKey(now)) return `${zh(locale) ? '昨天' : 'Yesterday'} · ${short}`;
+  return formatKeyMedium(key, locale);
 }
 
 // ---------- months ----------
@@ -123,7 +142,8 @@ export function addMonths(ref: MonthRef, n: number): MonthRef {
   return { year: Math.floor(index / 12), month: (index % 12) + 1 };
 }
 export const compareMonths = (a: MonthRef, b: MonthRef) => (a.year - b.year) || (a.month - b.month);
-export const formatMonth = (ref: MonthRef) => `${MONTHS_LONG[ref.month - 1]} ${ref.year}`;
+export const formatMonth = (ref: MonthRef, locale: AppLocale = 'en') =>
+  (zh(locale) ? `${ref.year}年${ref.month}月` : `${MONTHS_LONG[ref.month - 1]} ${ref.year}`);
 
 /**
  * Monday-first month grid. Each row has 7 cells; days outside the month are `null`.

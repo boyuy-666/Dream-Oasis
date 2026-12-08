@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { StyleSheet, TextInput, TextInputProps, View } from 'react-native';
 
 import { colors, fonts, radius } from '@/theme';
+import { CJK_DREAM_INPUT_SIZE, cjkDominantScript, cjkTextStyle, inputTypographyText } from '@/theme/cjk';
 import { AppText } from './AppText';
 import { Icon, IconName } from './Icon';
 
@@ -36,7 +37,7 @@ export function TextField({ label, hint, error, hero, icon, footer, multiline, o
           keyboardAppearance="dark"
           onFocus={(e) => { setFocused(true); onFocus?.(e); }}
           onBlur={(e) => { setFocused(false); onBlur?.(e); }}
-          style={[styles.input, multiline && styles.inputMulti, hero && styles.inputHero]}
+          style={inputStyle(inputTypographyText(input.value, input.placeholder), multiline, hero)}
         />
       </View>
       {error ? (
@@ -48,6 +49,18 @@ export function TextField({ label, hint, error, hero, icon, footer, multiline, o
       {footer}
     </View>
   );
+}
+
+/**
+ * Input text style from the text that decides it (the content, or the placeholder while empty):
+ * mainly-CJK text uses the CJK typography so it is not set in the Latin serif. Dream-writing
+ * inputs (multiline) use one consistent CJK size for placeholder and text; single-line inputs
+ * follow cjkFontSize. Latin text keeps the designed styles exactly.
+ */
+function inputStyle(text: string, multiline?: boolean, hero?: boolean) {
+  const base = [styles.input, multiline && styles.inputMulti, hero && styles.inputHero];
+  const script = cjkDominantScript(text);
+  return script ? cjkTextStyle(StyleSheet.flatten(base) ?? {}, multiline ? 'paragraph' : 'ui', script, multiline ? CJK_DREAM_INPUT_SIZE : undefined) : base;
 }
 
 const styles = StyleSheet.create({

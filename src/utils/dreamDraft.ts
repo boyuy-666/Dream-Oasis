@@ -1,5 +1,7 @@
 import { SUGGESTED_TAGS } from '@/data/dreamForm';
 import { DreamDetails, Mood, NewDreamInput } from '@/data/types';
+import type { AppLocale } from '@/i18n/locale';
+import { messagesFor } from '@/i18n/messages';
 import { fmtShort, fmtTime } from '@/utils/dates';
 import { DateKey, isValidDateKey, yesterdayKey } from '@/utils/dreamDates';
 import { formMoodError } from '@/utils/moodSelection';
@@ -151,16 +153,17 @@ export function parseDraft(raw: string | null | undefined): DraftLoad {
   };
 }
 
-/** Short, display-only summary for the recovery dialog (never logged). */
-export function draftPreview(d: DreamDraft, maxLength = 90): { heading: string; isTitle: boolean; savedAt: string; modeLabel: string } {
+/** Short, display-only summary for the recovery dialog (never logged). The draft's own text is shown as written. */
+export function draftPreview(d: DreamDraft, maxLength = 90, locale: AppLocale = 'en'): { heading: string; isTitle: boolean; savedAt: string; modeLabel: string } {
+  const t = messagesFor(locale);
   const title = d.title.trim();
   const text = d.text.trim().replace(/\s+/g, ' ');
   const excerpt = text.length > maxLength ? `${text.slice(0, maxLength).trimEnd()}…` : text;
   return {
-    heading: title || excerpt || 'Untitled dream',
+    heading: title || excerpt || t.dialogs.untitled,
     isTitle: !!title,
-    savedAt: `${fmtShort(d.updatedAt)} · ${fmtTime(d.updatedAt)}`,
-    modeLabel: d.mode === 'detailed' ? 'Detailed record' : 'Quick record',
+    savedAt: `${fmtShort(d.updatedAt, locale)} · ${fmtTime(d.updatedAt, locale)}`,
+    modeLabel: d.mode === 'detailed' ? t.record.detailed : t.record.quick,
   };
 }
 

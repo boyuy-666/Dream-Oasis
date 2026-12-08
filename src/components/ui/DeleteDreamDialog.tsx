@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Modal, Pressable, StyleSheet, View } from 'react-native';
 
+import { useI18n } from '@/i18n/useI18n';
 import { colors, fonts, radius, spacing } from '@/theme';
 import { AppText } from './AppText';
 import { Icon } from './Icon';
@@ -21,6 +22,7 @@ interface Props {
  */
 export function DeleteDreamDialog({ visible, deleting, error, onKeep, onDelete }: Props) {
   const [enter] = useState(() => new Animated.Value(0));
+  const { t } = useI18n();
 
   useEffect(() => {
     if (!visible) return;
@@ -40,7 +42,7 @@ export function DeleteDreamDialog({ visible, deleting, error, onKeep, onDelete }
   return (
     <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={keep}>
       <View style={styles.backdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={keep} accessibilityLabel="Keep dream" accessibilityRole="button" />
+        <Pressable style={StyleSheet.absoluteFill} onPress={keep} accessibilityLabel={t.dialogs.keepDreamA11y} accessibilityRole="button" />
         <Animated.View
           accessibilityViewIsModal
           style={[styles.panel, {
@@ -49,10 +51,8 @@ export function DeleteDreamDialog({ visible, deleting, error, onKeep, onDelete }
           }]}
         >
           <View style={styles.copy}>
-            <AppText variant="title" accessibilityRole="header">Delete this dream?</AppText>
-            <AppText variant="body" color={colors.textSecondary}>
-              This dream and its card will be permanently deleted. This action cannot be undone.
-            </AppText>
+            <AppText variant="title" accessibilityRole="header">{t.dialogs.deleteTitle}</AppText>
+            <AppText variant="body" color={colors.textSecondary}>{t.dialogs.deleteBody}</AppText>
           </View>
 
           {error ? (
@@ -68,22 +68,22 @@ export function DeleteDreamDialog({ visible, deleting, error, onKeep, onDelete }
               disabled={deleting}
               style={({ pressed }) => [styles.keep, (pressed || deleting) && { opacity: 0.75 }]}
               accessibilityRole="button"
-              accessibilityLabel="Keep Dream"
+              accessibilityLabel={t.dialogs.keepDream}
               accessibilityState={{ disabled: !!deleting }}
             >
-              <AppText style={styles.keepText}>Keep Dream</AppText>
+              <AppText style={styles.keepText}>{t.dialogs.keepDream}</AppText>
             </Pressable>
             <Pressable
               onPress={() => { if (!deleting) onDelete(); }}
               disabled={deleting}
               style={({ pressed }) => [styles.delete, pressed && !deleting && { opacity: 0.8, transform: [{ scale: 0.98 }] }]}
               accessibilityRole="button"
-              accessibilityLabel="Delete Permanently"
-              accessibilityHint="Permanently deletes this dream and its card"
+              accessibilityLabel={t.dialogs.deletePermanently}
+              accessibilityHint={t.dialogs.deleteHint}
               accessibilityState={{ disabled: !!deleting, busy: !!deleting }}
             >
               {deleting ? <ActivityIndicator color={colors.danger} /> : <Icon name="trash" size={18} color={colors.danger} />}
-              <AppText style={styles.deleteText}>{deleting ? 'Deleting…' : 'Delete Permanently'}</AppText>
+              <AppText style={styles.deleteText}>{deleting ? t.dialogs.deleting : t.dialogs.deletePermanently}</AppText>
             </Pressable>
           </View>
         </Animated.View>

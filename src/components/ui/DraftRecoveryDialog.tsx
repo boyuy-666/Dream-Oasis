@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { useI18n } from '@/i18n/useI18n';
 import { colors, radius, spacing } from '@/theme';
 import { DreamDraft, draftPreview } from '@/utils/dreamDraft';
 import { AppText } from './AppText';
@@ -18,29 +19,30 @@ interface Props {
 
 /** Offers the stored unfinished dream when Record opens. Backdrop / Android back = Not Now. */
 export function DraftRecoveryDialog({ draft, discarding, error, onContinue, onNotNow, onDiscard }: Props) {
-  const preview = draft ? draftPreview(draft) : null;
+  const { t, locale } = useI18n();
+  const preview = draft ? draftPreview(draft, 90, locale) : null;
   const notNow = () => { if (!discarding) onNotNow(); };
   return (
     <GardenDialog
       visible={!!draft}
-      title="Your dream is still here"
-      description="You have an unfinished dream waiting in your garden."
+      title={t.dialogs.recoveryTitle}
+      description={t.dialogs.recoveryBody}
       onDismiss={notNow}
-      dismissLabel="Not now"
+      dismissLabel={t.dialogs.notNowA11y}
     >
       {preview ? (
-        <View style={styles.preview} accessible accessibilityLabel={`Unfinished dream: ${preview.heading}. Last saved ${preview.savedAt}. ${preview.modeLabel}.`}>
+        <View style={styles.preview} accessible accessibilityLabel={t.dialogs.recoveryA11y(preview.heading, preview.savedAt, preview.modeLabel)}>
           <AppText variant={preview.isTitle ? 'heading' : 'quote'} color={preview.isTitle ? colors.text : colors.textSecondary} numberOfLines={3}>
             {preview.heading}
           </AppText>
-          <AppText variant="caption" color={colors.textMuted}>Last saved {preview.savedAt} · {preview.modeLabel}</AppText>
+          <AppText variant="caption" color={colors.textMuted}>{t.dialogs.lastSaved(preview.savedAt, preview.modeLabel)}</AppText>
         </View>
       ) : null}
       <DialogError message={error} />
       <View style={{ gap: 10 }}>
-        <Button label="Continue Dream" onPress={onContinue} disabled={discarding} accessibilityHint="Restores every field of your unfinished dream" />
-        <Button label="Not Now" variant="secondary" onPress={notNow} disabled={discarding} />
-        <DangerAction label="Discard Draft" hint="Permanently removes this unfinished dream" onPress={onDiscard} busy={discarding} busyLabel="Discarding…" />
+        <Button label={t.dialogs.continueDream} onPress={onContinue} disabled={discarding} accessibilityHint={t.dialogs.continueHint} />
+        <Button label={t.dialogs.notNow} variant="secondary" onPress={notNow} disabled={discarding} />
+        <DangerAction label={t.dialogs.discardDraft} hint={t.dialogs.discardDraftHint} onPress={onDiscard} busy={discarding} busyLabel={t.dialogs.discarding} />
       </View>
     </GardenDialog>
   );

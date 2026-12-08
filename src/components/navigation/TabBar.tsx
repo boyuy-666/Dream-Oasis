@@ -5,19 +5,22 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText, Icon, IconName } from '@/components/ui';
+import { useI18n } from '@/i18n/useI18n';
+import type { Messages } from '@/i18n/messages';
 import { colors } from '@/theme';
 
 type TabBarProps = Parameters<NonNullable<React.ComponentProps<typeof Tabs>['tabBar']>>[0];
 
-const ITEMS: { name: string; label: string; icon: IconName; raised?: boolean }[] = [
-  { name: 'index', label: 'Garden', icon: 'garden' },
-  { name: 'record', label: 'Record', icon: 'pen', raised: true },
-  { name: 'collection', label: 'Collection', icon: 'cards' },
+const ITEMS: { name: string; label: keyof Messages['nav']; icon: IconName; raised?: boolean }[] = [
+  { name: 'index', label: 'garden', icon: 'garden' },
+  { name: 'record', label: 'record', icon: 'pen', raised: true },
+  { name: 'collection', label: 'collection', icon: 'cards' },
 ];
 
 /** Night Garden tab bar: Garden · raised Record · Collection. Hidden while recording. */
 export function TabBar({ state, emitter, navigateToTab }: TabBarProps) {
   const insets = useSafeAreaInsets();
+  const { t } = useI18n();
   const current = state.routes[state.index]?.name;
   if (current === 'record') return null;
 
@@ -36,12 +39,12 @@ export function TabBar({ state, emitter, navigateToTab }: TabBarProps) {
           }
         };
         return (
-          <Pressable key={item.name} onPress={onPress} style={styles.item} accessibilityRole="tab" accessibilityState={{ selected: focused }} accessibilityLabel={item.label}>
+          <Pressable key={item.name} onPress={onPress} style={styles.item} accessibilityRole="tab" accessibilityState={{ selected: focused }} accessibilityLabel={t.nav[item.label]}>
             <View style={[styles.icon, item.raised ? styles.raised : focused && styles.iconActive]}>
               <Icon name={item.icon} size={item.raised ? 22 : 24} color={color} />
               {focused && !item.raised && <View style={styles.dot} />}
             </View>
-            <AppText style={[styles.label, { color: focused ? colors.text : colors.textMuted }]}>{item.label}</AppText>
+            <AppText style={[styles.label, { color: focused ? colors.text : colors.textMuted }]}>{t.nav[item.label]}</AppText>
           </Pressable>
         );
       })}

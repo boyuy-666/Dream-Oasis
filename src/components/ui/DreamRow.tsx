@@ -2,31 +2,38 @@ import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { renderArt } from '@/art/botanical';
+import { rarityLabel } from '@/i18n/domain';
+import { useI18n } from '@/i18n/useI18n';
 import { colors, fonts } from '@/theme';
 import { fmtRelative } from '@/utils/dates';
-import { capitalize, DreamView } from '@/utils/dreamView';
+import { DreamView } from '@/utils/dreamView';
 import { AppText } from './AppText';
 import { Art } from './Art';
 
 export function RarityTag({ rarity }: { rarity: DreamView['rarity'] }) {
   const c = colors.rarity[rarity];
+  const { locale } = useI18n();
   return (
     <View style={styles.tag}>
       <View style={[styles.tagDot, { backgroundColor: c }, rarity === 'legendary' && styles.tagGlow]} />
-      <AppText variant="label" color={c} style={styles.tagText}>{capitalize(rarity)}</AppText>
+      <AppText variant="label" color={c} style={styles.tagText}>{rarityLabel(rarity, locale)}</AppText>
     </View>
   );
 }
 
-/** Recent-dream row: specimen thumbnail, serif title, date · emotion, rarity tag. */
-export function DreamRow({ dream, onPress, first }: { dream: DreamView; onPress: () => void; first?: boolean }) {
+/**
+ * Recent-dream row: specimen thumbnail, serif title, date · emotion, rarity tag.
+ * `titleCjkSize` sets the Chinese title size for one screen (Garden); Latin titles are unaffected.
+ */
+export function DreamRow({ dream, onPress, first, titleCjkSize }: { dream: DreamView; onPress: () => void; first?: boolean; titleCjkSize?: number }) {
   const xml = useMemo(() => renderArt(dream.motif, dream.rarity, dream.id), [dream.motif, dream.rarity, dream.id]);
+  const { t, locale } = useI18n();
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${dream.title}, ${dream.rarity} card`} style={({ pressed }) => [styles.row, !first && styles.border, pressed && { opacity: 0.8 }]}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={t.card.rowA11y(dream.title, rarityLabel(dream.rarity, locale))} style={({ pressed }) => [styles.row, !first && styles.border, pressed && { opacity: 0.8 }]}>
       <View style={styles.thumb}><Art xml={xml} /></View>
       <View style={styles.body}>
-        <AppText style={styles.title} numberOfLines={1}>{dream.title}</AppText>
-        <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>{fmtRelative(dream.createdAt)} · {dream.emotion}</AppText>
+        <AppText style={styles.title} numberOfLines={1} cjkSize={titleCjkSize}>{dream.title}</AppText>
+        <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>{fmtRelative(dream.createdAt, new Date(), locale)} · {dream.emotion}</AppText>
       </View>
       <RarityTag rarity={dream.rarity} />
     </Pressable>

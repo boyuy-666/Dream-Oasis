@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Modal, Pressable, StyleSheet, View } from 'react-native';
 
+import { useI18n } from '@/i18n/useI18n';
 import { colors, fonts, radius, spacing } from '@/theme';
 import { AppText } from './AppText';
 import { Button } from './Button';
@@ -20,6 +21,7 @@ interface Props {
  */
 export function UnsavedChangesDialog({ visible, saving, onSave, onKeepEditing, onDiscard }: Props) {
   const [enter] = useState(() => new Animated.Value(0));
+  const { t } = useI18n();
 
   useEffect(() => {
     if (!visible) return;
@@ -39,7 +41,7 @@ export function UnsavedChangesDialog({ visible, saving, onSave, onKeepEditing, o
   return (
     <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={keepEditing}>
       <View style={styles.backdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={keepEditing} accessibilityLabel="Keep editing" accessibilityRole="button" />
+        <Pressable style={StyleSheet.absoluteFill} onPress={keepEditing} accessibilityLabel={t.dialogs.keepEditingA11y} accessibilityRole="button" />
         <Animated.View
           accessibilityViewIsModal
           style={[styles.panel, {
@@ -48,24 +50,22 @@ export function UnsavedChangesDialog({ visible, saving, onSave, onKeepEditing, o
           }]}
         >
           <View style={styles.copy}>
-            <AppText variant="title" accessibilityRole="header">Unsaved changes</AppText>
-            <AppText variant="body" color={colors.textSecondary}>
-              Your dream has been edited. Would you like to save your changes before leaving?
-            </AppText>
+            <AppText variant="title" accessibilityRole="header">{t.dialogs.unsavedTitle}</AppText>
+            <AppText variant="body" color={colors.textSecondary}>{t.dialogs.unsavedBody}</AppText>
           </View>
           <View style={styles.actions}>
-            <Button label="Save Changes" onPress={onSave} loading={saving} loadingLabel="Saving changes…" />
-            <Button label="Keep Editing" variant="secondary" onPress={keepEditing} disabled={saving} />
+            <Button label={t.edit.save} onPress={onSave} loading={saving} loadingLabel={t.edit.saving} />
+            <Button label={t.dialogs.keepEditing} variant="secondary" onPress={keepEditing} disabled={saving} />
             <Pressable
               onPress={() => { if (!saving) onDiscard(); }}
               disabled={saving}
               style={({ pressed }) => [styles.discard, (pressed || saving) && { opacity: 0.6 }]}
               accessibilityRole="button"
-              accessibilityLabel="Discard Changes"
-              accessibilityHint="Leaves without saving your edits"
+              accessibilityLabel={t.dialogs.discardChanges}
+              accessibilityHint={t.dialogs.discardChangesHint}
               accessibilityState={{ disabled: !!saving }}
             >
-              <AppText style={styles.discardText}>Discard Changes</AppText>
+              <AppText style={styles.discardText}>{t.dialogs.discardChanges}</AppText>
             </Pressable>
           </View>
         </Animated.View>
