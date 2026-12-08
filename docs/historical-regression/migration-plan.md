@@ -1,0 +1,529 @@
+# Historical regression checks — audit and migration plan (Phase 3.0.4.1)
+
+Audit date: 8 December 2026 · Branch `fix/production-cleanup` · HEAD `b6f3efc` · `main` `4b7bf27`
+
+Status: reviewed and conditionally approved by the owner on 8 December 2026. The owner's
+product and planning decisions are recorded in
+[section 11](#11-owner-decisions-and-remaining-questions) and applied throughout.
+
+This document plans how the 189 checks of the seven archived Node regression scripts
+(`docs/historical-regression/node/*.regression.js`) move into the active `node:test` suite. It
+also reviews the 16 archived Playwright scripts at scenario level. This is planning only. No
+production code, active test, archived script, dependency or package script was changed.
+
+The per-check mapping is `check-mapping.tsv` (next to this file). It has one row per historical
+check, 189 rows, with these 14 columns:
+
+| Column | Meaning |
+|---|---|
+| `check_id` | Stable ID `HR-<SCRIPT>-<nn>`, numbered in source order. `HR-DRAFT-06…16` are the eleven `D6` field cases. `HR-RAR-03…10` are the eight boundary values. `HR-RAR-12…15` are the four distribution checks. |
+| `script`, `original_check`, `line` | Archived script, its check label or message, and the source line. |
+| `behavior`, `module` | The behaviour the check tests and the production module that owns it today. |
+| `validity` | Whether the check is still a correct statement of approved behaviour (see [section 4](#4-validity-findings)). |
+| `existing_test` | The active test that covers the check, fully or partly, or `—`. |
+| `classification` | `MIGRATE`, `ALREADY_COVERED`, `REFACTOR`, `DEFER`, `OBSOLETE` or `MANUAL_E2E`. |
+| `proposed_file`, `helper_fixture` | Target active test file, and the helper or fixture it needs. |
+| `reason`, `target` | Justification, and the subphase that does the work. |
+| `flags` | Cross-cutting markers: `TZ`, `CLOCK`, `RANDOM`, `TIMING`, `GLOBAL_STATE`, `TAUTOLOGY`, `STALE`, `DATE_PLAN`, `LEGACY`, `PHASE_3_1`, `PHASE_3_2` and `DUPLICATE`, or `—` when none apply. `DATE_PLAN` marks checks that touch the effective-date rule (owner decision 2), which the Phase 3.4 statistics work builds on. |
+
+Classification meanings:
+
+- **MIGRATE**: the check is valid, untested and deterministic. Port it as a behavioural test.
+- **REFACTOR**: the behaviour is valid, but the check is nondeterministic, tautological, stale
+  or needs the time-zone matrix. Rewrite it before porting.
+- **ALREADY_COVERED**: an active test already asserts the same behaviour (cited by test ID).
+- **DEFER**: the check depends on behaviour scheduled to change, or on code that is not
+  testable yet. The reason names the phase.
+- **OBSOLETE**: the check tests behaviour that no longer exists.
+- **MANUAL_E2E**: the check needs the running app.
+
+## 1. Baseline verification
+
+| Item | Expected | Found |
+|---|---|---|
+| Branch | `fix/production-cleanup` | ✓ |
+| HEAD | `b6f3efc5bb8678fe419d92a7e561a2c6dbd1a34f` | ✓ (equal to `origin/fix/production-cleanup`) |
+| `main` | `4b7bf279d49d8ca8c0a54ed5f3932cdf03b271c3` | ✓ |
+| `npm test` | 334 tests, 68 suites, all pass | ✓ |
+| `test:voice` / `test:i18n` / helpers | 269 / 54 / 11 | ✓ |
+| `SHA256SUMS` | 31 entries | 31/31 OK, archived files unchanged |
+
+## 2. Classification totals
+
+| Script | Checks | MIGRATE | REFACTOR | ALREADY_COVERED | DEFER | OBSOLETE | MANUAL_E2E |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `dates.regression.js` | 29 | 20 | 8 | 1 | 0 | 0 | 0 |
+| `date-edit.regression.js` | 10 | 8 | 2 | 0 | 0 | 0 | 0 |
+| `edit.regression.js` | 23 | 20 | 1 | 1 | 1 | 0 | 0 |
+| `delete.regression.js` | 10 | 9 | 0 | 0 | 1 | 0 | 0 |
+| `rarity.regression.js` | 19 | 13 | 5 | 1 | 0 | 0 | 0 |
+| `moods.regression.js` | 47 | 47 | 0 | 0 | 0 | 0 | 0 |
+| `draft.regression.js` | 51 | 44 | 5 | 2 | 0 | 0 | 0 |
+| **Total** | **189** | **161** | **21** | **5** | **2** | **0** | **0** |
+
+Reconciliation: 161 + 21 + 5 + 2 + 0 + 0 = **189**.
+
+By target subphase:
+
+| Subphase | 3.0.4.2 | 3.0.4.3 | 3.0.4.4 | 3.0.4.5 | 3.0.4.6 | 3.0.4.7 | Phase 3.1 | Phase 3.1/3.2 | none (covered) | Total |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Checks | 28 | 35 | 39 | 9 | 50 | 21 | 1 | 1 | 5 | **189** |
+
+**Mapping verification** (repeated before the commit):
+
+- 189 data rows plus one header row, with 189 unique `check_id` values.
+- 14 tab-separated fields per row, none empty, with no leading or trailing whitespace.
+- Exactly one classification per row, taken from the six allowed values.
+- Classification totals and subphase totals both reconcile to 189.
+- Every row names its archived script and source line. Per script, the row count equals that
+  script's check count (29 / 10 / 23 / 10 / 19 / 47 / 51).
+
+The owner's review on 8 December 2026 changed no classification. Only row notes were updated:
+HR-DATES-14/15/16, HR-DEDIT-08/10, HR-EDIT-07, HR-DEL-10 and HR-DRAFT-01.
+
+**Why OBSOLETE = 0 and MANUAL_E2E = 0.** All 189 checks exercise pure functions that still
+exist in `src/utils`, `src/data` and `src/utils/draftStore.ts`.
+
+- **No OBSOLETE checks.** Stale checks test today's modules through an outdated expectation, so
+  they are REFACTOR, not OBSOLETE (`HR-DEDIT-10`; Phase 3.0.4.7 handles the random ones). The
+  obsolete prototype behaviour is confined to `speech.regression.js` and `voice.regression.js`.
+  Those two scripts are outside the 189 and are not migrated: `src/speech` and the Base Q5_1
+  model no longer exist, and `tests/voice/models.test.js` supersedes the voice checks.
+- **No MANUAL_E2E checks.** UI-level behaviour lives in the Playwright scripts, which are
+  inventoried separately in [section 7](#7-playwright-and-manual-inventory).
+
+## 3. Existing coverage, verified against the active tests
+
+The 5 ALREADY_COVERED checks, each confirmed by reading the cited assertion:
+
+| ID | Historical check | Active test that asserts it |
+|---|---|---|
+| HR-DATES-18 | long / weekday formats | `tests/i18n/i18n.test.js` **DT2**: `formatKeyWeekday('2026-11-17') === 'Tuesday, November 17'`. **DT1/DT4**: `formatKeyLong('2026-12-01')` in English. |
+| HR-EDIT-22 | new-dream generation still works | `tests/i18n/i18n.test.js` **LZ1**: `generateCard` returns one of the four rarities. **DV2** exercises `generateCard` for every symbol word. |
+| HR-RAR-19 | stored card keeps its rarity | `tests/i18n/i18n.test.js` **PR1**: "rarity key is passed through, never re-rolled", on a frozen record. **PR4/LZ3** repeat it across locales. The historical form was tautological, since it parsed a local string that `generateCard` never touches. |
+| HR-DRAFT-02 | blank form is not meaningful | `tests/voice/dictation.test.js` **D10**: `isMeaningful(blankFields('quick')) === false`. |
+| HR-DRAFT-06 | text makes the form meaningful | `tests/voice/dictation.test.js` **D10**: dictated text makes a blank form meaningful. |
+
+Checks that were **considered and rejected** as ALREADY_COVERED, because the coverage is only
+partial. They are MIGRATE, and only the missing assertions are added:
+
+- **HR-DATES-17** (chip formats): DT2 asserts the English "Today" chip and the Chinese variants,
+  but not the English "Yesterday · Nov 16" or "Oct 20, 2026" chips.
+- **HR-DATES-27** (compare and format months): DT2 covers `formatMonth`, but not `compareMonths`.
+- **HR-RAR-18** (title and element for "flying"): PR1 asserts this only indirectly, through the
+  Chinese labels 飞翔之遐想 and 风.
+- **HR-DRAFT-24** (preview excerpt): PR5 does not assert `isTitle` or the English mode label.
+- **HR-DRAFT-18** (full draft round-trip): D11 and LC16 round-trip only dictated text.
+- **HR-MOODS-01/05** (catalogue): DV1 checks the count of 18 moods, not order, labels or
+  uniqueness.
+- **HR-MOODS-30/45/46** (mood labels and views): DV4 tests `i18n/domain.moodLabelFor`, a
+  different function from `moodSelection.moodLabel` and the view model.
+
+### Coverage gaps (no active test, no historical check)
+
+These were found while auditing. They are not among the 189 and are listed so later subphases
+can decide:
+
+1. **`dreamStats` (`src/utils/stats.ts`)** has no test at all. It drives Night Streak, the
+   seven-day activity indicators, the "This Week" count and the rarity totals. It currently
+   counts **`createdAt`** days, and `thisWeek` uses a rolling 7 × 24 h window on `createdAt`.
+   Both contradict the approved rules (owner decision 1). The change and its tests belong to
+   **Phase 3.4**. Do **not** write characterisation tests that freeze the `createdAt` behaviour.
+2. **`effectiveDreamDate` when both `dreamDate` and `createdAt` are invalid** currently returns
+   the real clock's date (`todayKey()`). The owner has ruled that today's date must not be
+   fabricated; the proposed Unknown Date behaviour is in [section 5](#5-known-defects-scheduled-changes-and-deferred-behaviour)
+   and its design belongs to Phase 3.1. No migrated test asserts the current fallback, and the
+   fixtures keep `createdAt` valid wherever a date is derived.
+3. **`DreamsContext` list operations** (`updateDream`, `removeDream`, ordering, the
+   load/first-launch/read-failure paths) have no unit tests. They are React state plus
+   AsyncStorage. `HR-EDIT-07` and `HR-DEL-10` wait for these in Phase 3.1.
+4. **`isFutureKey`** is referenced only by DC6's source-text regex on the date picker. 3.0.4.2
+   adds behavioural tests (`HR-DATES-12`); DC6 stays as it is.
+5. **`createDreamRecord` id selection and the `dreamDate` default** are tested nowhere today
+   (`HR-DRAFT-33…37`, `HR-DEDIT-10`).
+
+### Duplicates (one combined test, every check keeps its own TSV row)
+
+| Combined test (proposed) | Checks |
+|---|---|
+| Edit keeps id, createdAt and card | HR-EDIT-01, HR-EDIT-02, HR-DEDIT-03, HR-MOODS-34 |
+| Edit keeps motif, card number, rarity and element in the view | HR-DEDIT-04, HR-EDIT-09, HR-EDIT-10 |
+| Edit writes `moods` and the primary `mood` | HR-EDIT-04, HR-MOODS-33 |
+| Approved odds table 50/32/14/4 | HR-RAR-02, HR-EDIT-21, HR-MOODS-44 |
+| Deterministic card content for the same input | HR-RAR-17, HR-RAR-18, HR-MOODS-43 |
+| Mood catalogue (More list, new keys, removed moods) | HR-MOODS-02, HR-MOODS-03, HR-MOODS-04 |
+| Delete removes exactly one (list and rarity count) | HR-DEL-01, HR-DEL-05 |
+| New-dream date rule (missing → today, future or invalid rejected) | HR-DEDIT-10, HR-DRAFT-32 |
+
+A combined test must keep the individual check IDs in its assertion messages (for example
+`'HR-EDIT-01 id preserved'`), so a failure still names the historical check.
+
+## 4. Validity findings
+
+| Finding | Checks | Disposition |
+|---|---|---|
+| **Stale mirror.** The check re-implements an older DreamsContext rule in which a future or invalid date fell back to today. Current `createDreamRecord` rejects both with `DreamValidationError` and defaults only a missing date. | HR-DEDIT-10 | REFACTOR against the real `createDreamRecord`. Do not migrate the mirror. |
+| **Tautology.** The reported check is `ok(true)`. Grid errors appear only as extra lines from the loop. | HR-DATES-24 | REFACTOR into a real assertion per month (72 cases). |
+| **Tautology.** The check parses a local JSON string and compares it to itself. | HR-RAR-19 | ALREADY_COVERED by PR1/PR4/LZ3, which assert the real guarantee. |
+| **Real clock.** `applyDreamEdit` has no `now` parameter, and the check uses `todayKey()`. | HR-DEDIT-08 | REFACTOR (see [section 6](#6-deterministic-design)). No production change. |
+| **Real randomness.** A 1 M-roll simulation, and 200 cards expected to give more than one rarity. | HR-RAR-12…16 | REFACTOR into exact, deterministic tests. |
+| **Global state.** The check hand-patches the global `Math.random`. | HR-EDIT-20 | REFACTOR with `t.mock.method(Math, 'random')`. |
+| **Timing.** Fixed `sleep` delays order the draft writes. | HR-DRAFT-38, 39, 40, 47, 48 | REFACTOR with `controllableStorage.hold` and `gate`. |
+| **Time zone.** The assertion is trivially true in UTC. | HR-DATES-07…10, 13, 14, 29 | REFACTOR into the time-zone matrix. |
+| **Script-local logic.** The check tests the script's own copied list or loader code, not production. | HR-EDIT-07, HR-DEL-10 (and the mirror in HR-DEDIT-10) | The copied implementations are **not** migrated and are never presented as production integration tests. HR-EDIT-07 and HR-DEL-10 are DEFERRED (Phase 3.1, Phase 3.1/3.2) with explicit acceptance criteria (section 9). HR-DEDIT-10 is rewritten against the real `createDreamRecord`. |
+| **Weak.** A `typeof` check only. | HR-EDIT-22 | ALREADY_COVERED by stronger tests (LZ1, DV2). |
+| **Prose sentinel.** The script asserts the English text "Choose at least one feeling before saving your dream." | HR-MOODS-20 | Assert `EMPTY_MOODS_ERROR` by identity. The UI maps it to localized text (CLAUDE.md). |
+
+Every other check was re-read against the current source and states current approved
+behaviour.
+
+## 5. Known defects, scheduled changes and deferred behaviour
+
+**Rule:** migrated tests protect approved behaviour. They must not freeze known defects or
+behaviour that is scheduled to change.
+
+### Phase 3.1: storage safety
+
+`DreamsContext` loads with `let list = SAMPLE_DREAMS` and catches both read failures and
+`JSON.parse` failures, showing the samples in memory without writing. The comment says "never
+overwrite what is stored". However, every later add, edit or delete goes through `mutate`, which
+computes the next list from `dreamsRef.current` (the in-memory samples) and writes it to
+`dream-oasis:dreams:v1`. One read failure followed by one save therefore **replaces the user's
+stored dreams with the samples plus the new dream.**
+
+This is a known defect. No migrated test asserts the current fallback.
+
+The approved Phase 3.1 safety requirements (owner decision 4):
+
+- Distinguish missing data from storage read failures.
+- Never substitute sample dreams when a read or parse fails, and never silently initialise an
+  empty replacement dataset.
+- Block entry into the main application while persisted dream data cannot be safely loaded.
+- Block dream mutations and destructive storage writes in that state.
+- Show a localized error state with a Retry action.
+- Preserve the existing persisted data.
+
+Implementation and the related production safety tests belong to Phase 3.1, not to Phase 3.0.4.
+
+- **HR-DEL-10** (loader semantics) and **HR-EDIT-07** (list replacement) are DEFERRED to Phase
+  3.1. Their future acceptance criteria are in section 9.
+- **HR-DEL-09** migrates only the pure `removeDream(...) → []` part. Persisting `"[]"` is
+  re-tested in Phase 3.1 (HR-DEL-10a).
+- The draft-store checks (HR-DRAFT-41…51) test `draftStore.ts`, which already separates "missing"
+  from "unreadable" (`backupInvalid`). They are safe to migrate now.
+
+### Phase 3.2: sample dreams for new installs
+
+The approved Phase 3.2 behaviour (owner decision 5):
+
+- New installations start with an empty dream collection.
+- Existing persisted sample dreams remain unchanged. They are user data and are never
+  automatically deleted, regenerated or relabelled.
+- Their IDs, cards, dates and rarity are never modified.
+
+HR-DEL-10 keeps its original ID but is tracked as two requirements:
+
+| Requirement | Status | Future test |
+|---|---|---|
+| **HR-DEL-10a**: a persisted empty collection `"[]"` loads as empty, and is never reseeded, replaced or overwritten | Approved, kept | Phase 3.1, against the real loader |
+| **HR-DEL-10b**: a missing key loads the samples | Intentionally changing | Phase 3.2 replaces it with "a missing key loads an empty collection", plus "persisted samples load unchanged" |
+
+A read or parse failure is neither case: it is the Phase 3.1 blocked state.
+
+Active test **LZ1** (`tests/i18n/i18n.test.js`) asserts the record screen offers a sample text.
+It is not historical. It, and any other affected legacy test, is updated only when the approved
+Phase 3.2 behaviour is implemented.
+
+### Effective dream date, Night Streak and Last 7 Days
+
+**Effective dream date (owner decision 2).** The intended resolution is:
+
+1. a valid stored `dreamDate`;
+2. otherwise, the local calendar date of a valid `createdAt`.
+
+The checks flagged `DATE_PLAN` are HR-DATES-13…16, 28, 29, HR-DEDIT-01 and 10, and HR-DRAFT-32.
+They state this rule and are migrated. Every migrated case uses a valid `createdAt`.
+
+**When both values are invalid**, the current code returns the real clock's date. This must not
+become a regression requirement. The proposed **Unknown Date** behaviour, to be designed in
+Phase 3.1:
+
+- Preserve the original record, its ID, card and dream content.
+- Do not fabricate today's date.
+- Exclude unknown dates from date-based statistics.
+- Allow future recovery or correction. The exact recovery interface needs further design in
+  Phase 3.1.
+
+`effectiveDreamDate` and its callers are not modified in Phase 3.0.4.
+
+**Dream statistics (owner decision 1).** These rules are reconfirmed and are implemented in the
+appropriate **Phase 3.4** task, not during historical test migration:
+
+- Night Streak uses the effective dream occurrence date, not the save timestamp.
+- Multiple dreams on the same calendar date count as one streak day.
+- A streak may end yesterday if no dream has been recorded today.
+- Last 7 Days means today and the previous six local calendar dates. A rolling 168-hour window is
+  not used.
+- The dream count represents individual dream records, not distinct recorded days.
+- The seven-day activity indicators represent distinct recorded calendar dates.
+- The misleading "This Week" wording is replaced by "Last 7 Days", with consistent Chinese
+  localization.
+
+No historical check covers `dreamStats`, so the migration does not conflict with this change.
+The statistics tests are written together with the Phase 3.4 change, not before.
+
+**Default record date (owner decision 3).** Yesterday remains the default for a new Record form
+(HR-DRAFT-01). Users can still select today or any earlier valid date, and future dream dates are
+never allowed (HR-DATES-12, HR-DRAFT-32, HR-DEDIT-08). No production behaviour changes in Phase
+3.0.4.
+
+### SQLite (out of scope)
+
+No migrated test may depend on AsyncStorage-specific behaviour beyond the `getItem`, `setItem`
+and `removeItem` contract that `memoryStorage` and `controllableStorage` model.
+
+- The draft-store tests use `createDraftStore(storage, …)` with an injected store, so they carry
+  over to any adapter.
+- The keys `dream-oasis:dreams:v1` and `dream-oasis:new-dream-draft:v1` are asserted only where
+  the production constant is imported (`DRAFT_KEY`), never retyped.
+
+## 6. Deterministic design
+
+| Source of nondeterminism | Where | Replacement |
+|---|---|---|
+| **Randomness: rarity roll** | HR-RAR-03…16, HR-EDIT-20, HR-DRAFT-33 | **Boundaries:** call `rollRarity(() => v)` with the eight historical values plus 1.0 (the guard). **Exact distribution:** feed `rollRarity` the 10,000 values `k / 10000`. This gives exactly **5,000 / 3,200 / 1,400 / 400** (verified during this audit), a deterministic proof of 50/32/14/4. **Per-card roll:** `t.mock.method(Math, 'random', …)` with a fixed sequence that maps to each rarity, then assert `generateCard` returns each one. **No re-roll on edit:** the same mock, asserting `callCount() === 0`. `t.mock` restores itself after the test. No million-roll simulation. |
+| **Fixed sleeps** | HR-DRAFT-38, 39, 40, 47, 48 (`sleep(2)`, 5 ms and 8 ms delays). The Playwright scripts have 12 `waitForTimeout` calls. | `controllableStorage.hold('setItem')`, `await h.reached`, assert the intermediate state, then `h.release()` and `flush()`. Use `gate()` to sequence callers, and `waitFor(cond, desc)` for conditions. Never use `sleep` to create an interleaving. |
+| **Real system time** | HR-DEDIT-08. Also `effectiveDreamDate`'s `todayKey()` fallback (gap 2), which is not tested at all. | Owner decision 6: **no experimental Node clock mocking in Phase 3.0.4**, and no production signature changes to add a clock. Use explicit `now` parameters wherever they exist: `todayKey`, `yesterdayKey`, `isFutureKey`, `formatDreamDateChip`, `createDreamRecord`, `newDreamError`, `blankFields` and `isMeaningful`. Otherwise use fixed dates, deterministic fixtures, explicit time-zone child processes, and stable past and future inputs. For `applyDreamEdit`, which has no `now`: reject `'9999-12-31'`, accept a fixed past date, and accept a key built from `new Date()` in the same test. The exact today/tomorrow boundary is tested through `isFutureKey(key, now)` (HR-DATES-12). |
+| **Machine paths** | `delete.regression.js` and `rarity.regression.js` take absolute paths from argv. The Playwright scripts use `localhost:8770`, and `dbg.js` had a local output path (sanitized). | Import with `@/` via `tests/helpers/register.js`. Read files with `repo()`. Never hardcode paths. |
+| **Time-zone dependence** | HR-DATES-07…10, 13, 14, 29. The historical scripts relied on the shell's `TZ`. | In-process tests build dates with the local constructor `new Date(y, m, d, h, min)` and assert keys only, so they pass in any zone. A **time-zone matrix** re-runs the TZ-sensitive group in child processes, as DT4 does: `UTC`, `Pacific/Kiritimati` (UTC+14), `Pacific/Pago_Pago` (UTC−11), `America/New_York` and `Europe/Berlin` (DST), and `Asia/Shanghai`. The DST checks run under the two DST zones; the UTC−11 and UTC+14 coverage is kept. |
+| **Shared state** | `draft.regression.js` keeps one module-level fake storage with counters (`failSet`, `failGet`, `failRemove`) across checks. The moods and edit scripts reuse mutable objects. | One `memoryStorage()` or `controllableStorage()` per test, with `assert.equal(s.pending(), 0)` at the end. Fixture records are deep-frozen, so any mutation throws (the PR1 pattern). |
+| **Source-string matching** | None among the 189. The active DC6 matches picker source text. | Behavioural tests only. DC6 is left as it is. |
+| **Stale selectors** | Playwright: English label text (`'Peaceful (primary)'`, `'Keep at least one feeling.'`, `'No changes yet.'`). The UI is now localized and these strings come from catalogues. | If E2E is reintroduced, select by `testID` or accessibility role and build expected text from `MESSAGES.en` (see section 7). |
+
+### Known limitations of `controllableStorage` (`tests/helpers/storage.js`)
+
+These follow from the current implementation. They must be considered when writing the
+draft-store tests, and should be added to `tests/helpers/README.md` in 3.0.4.6. This subphase
+does not edit that file.
+
+1. **`pending()` does not count holds that have already been consumed but are still awaiting
+   release.** A hold is removed from the list as soon as an operation reaches it. So `pending()`
+   can be `0` while that operation is still suspended. Always `release()` every hold, and await
+   the operation (or `flush()`) before asserting `pending() === 0`.
+2. **Failure matching occurs after a held operation is released.** A held operation looks up
+   injected failures only after `release()`. A `fail()` registered while the operation is held
+   therefore applies to it. A failure registered before the hold is consumed by the first
+   operation that reaches the failure check, which may be a later, unheld call. Register failures
+   for the exact operation you mean, prefer `key`-scoped entries, and check `log` to confirm which
+   call failed.
+
+It also models **failure before mutation**: an injected failure never changes `data`, whereas
+real AsyncStorage failures are not guaranteed to be atomic. This is already documented.
+
+### Remaining limitations (accepted)
+
+- **`applyDreamEdit` has no injectable clock.** Its future-date check runs against the real date,
+  so the exact today/tomorrow edge cannot be tested through it without clock mocking. The edge is
+  covered at the `isFutureKey(key, now)` level. The `applyDreamEdit` tests use inputs whose result
+  cannot change with the clock. The one exception, "a key built from `new Date()` is accepted",
+  could only flip if the test ran across local midnight between building the key and the call,
+  and even then the earlier key would still be accepted.
+- **`effectiveDreamDate` with both values invalid** depends on the clock and is intentionally
+  untested until Phase 3.1 defines Unknown Date.
+- **Time-zone matrix.** The matrix depends on the ICU time-zone data shipped with Node. The
+  existing DT4 test already relies on it.
+
+## 7. Playwright and manual inventory
+
+These 16 scripts are **not** part of the 189. They target a web export served on
+`localhost:8770` with the November 2026 UI. They use label-text selectors and
+`waitForTimeout` sleeps. Playwright is not installed and was not run. The scripts are reviewed
+at scenario level, and the valuable workflows are kept as a future E2E backlog and as the
+on-device manual checklist.
+
+| Script | `ok()` | Scenarios | Still valuable | Stale or obsolete | Disposition |
+|---|---:|---|---|---|---|
+| `cal-e2e.js` | 48 | Record date picker defaults (yesterday) and no future dates; crossing midnight; Edit date with the Unsaved Changes guard; Calendar grid, counts, empty day, navigation across years and leap day; delete from the calendar; persistence after restart; empty collection without samples | Date picker and calendar navigation; midnight crossing; edit-date guard; restart persistence | "Empty collection without samples" depends on Phase 3.2 | **Future E2E + manual.** Pure parts are already in HR-DATES. Re-check the sample expectations after 3.2. |
+| `delete-e2e.js` | 24 | Dialog keep / tap outside / Escape; single deletion; filters after deletion; storage failure then retry; persisted `[]`; samples not returning after restart; empty Home | Dialog dismissal paths; failure and retry; `[]` persistence | "Samples don't return" (Phase 3.2); storage-failure handling (Phase 3.1) | **Manual now**, re-specify after 3.1/3.2 |
+| `dialog-e2e.js` | 17 | Edit Unsaved Changes dialog (keep editing / discard / save); save-failure validation | Yes | English selectors | **Manual + future E2E** |
+| `draft-e2e.js` | 53 | A1–A7 autosave/debounce; B1–B17 recovery dialog; C1–C8 permanent-write failure and retry; D1–D6 discard; E1–E4 autosave failures; F1–F2 background flush; G1–G4 reconciliation of a committed draft; H1 corrupt draft set aside; I1 zero moods; J1–J3 rendering | Recovery and reconciliation flows are the highest-value E2E in the archive | Timing via `waitForTimeout` | **Future E2E (priority) + manual.** Store-level logic is in HR-DRAFT-38…51. |
+| `drafts-e2e.js` | 19 | Edit People/Tags pending inputs, case-insensitive duplicates, commas | Yes (`commitPending` at UI level) | English selectors | **Manual + future E2E.** Pure part: HR-DRAFT-26. |
+| `edit-e2e.js` | 30 | Edit Dream flow, persistence, motif frozen, failure handling, invalid id | Yes | English selectors | **Manual + future E2E.** Pure parts: HR-EDIT. |
+| `moods-e2e.js` | 40 | R1–R20 Record mood flow; E1–E14 edit flow | Ordering, 3-mood limit, More expansion | **Obsolete expectations:** R2/R20 (Peaceful default), R3 (Eerie among the five visible), R5 ("last feeling cannot be removed"). These are superseded by `DEFAULT_MOODS = []`, the move of Eerie to More, and refine-e2e. | **Do not revive.** Use refine-e2e as the reference. |
+| `refine-e2e.js` | 42 | Zero-mood default and save validation; 18 chips; ordering; edit flows; persistence | Yes (the current mood UX) | English selectors | **Manual + future E2E** |
+| `moods-shot.js`, `picker-shot.js`, `shoot.js` | — | Screenshots (`shoot.js` targets the HTML prototype on `localhost:8765`) | No (visual reference only) | Prototype and November UI | **Not migrated** (archive only) |
+| `native.js`, `native2.js` | — | Scripted screenshots from argv | No | — | **Not migrated** |
+| `dbg.js`, `dbg-edit.js`, `dbg-b14.js` | — | Debug snippets | No | — | **Not migrated** |
+
+Fixtures and tools: `node/seed.js` (seven fictional dreams) is the model for the new minimal
+`tests/fixtures/dreams.js`. `playwright/cal-seed.js` (America/Los_Angeles, a legacy record
+without `dreamDate`) informs the time-zone and legacy fixtures. `serve.js`,
+`tools/coarse-timers.js` (simulates Windows timer granularity) and `tools/re.js` (scratch) are
+not migrated. `coarse-timers.js` remains a useful idea for a later flakiness audit.
+
+**Manual device checklist additions** (iPhone development build), taken from the valuable
+scenarios above:
+
+- draft recovery after force-quit;
+- recovery when the draft was already committed;
+- a corrupt draft set aside;
+- the edit-date Unsaved Changes guard;
+- delete-dialog dismissal paths;
+- a deleted dream not returning after restart;
+- calendar navigation across years and leap day;
+- the 3-mood limit and More expansion in both languages.
+
+These belong in the Phase 3.0.4.8 regression checklist. They are not new automated tests.
+The owner approved keeping these Playwright scenarios as a future manual and E2E backlog. Any
+future E2E tooling is a separate decision; no Playwright dependency is added in Phase 3.0.4.
+
+## 8. Proposed directory structure and files
+
+```
+tests/
+  dreams/                       # pure dream-domain logic (new)
+    dream-dates.test.js         # 3.0.4.2  dreamDates: validation, arithmetic, today/yesterday/future,
+                                #          effective date, formats, grids, months, grouping, TZ matrix
+    mood-selection.test.js      # 3.0.4.3  moods catalogue, toggleMood, validation, effectiveMoods, labels, views
+    dream-edit.test.js          # 3.0.4.4  applyDreamEdit, date edit, motif freeze, legacy shapes, no re-roll
+    dream-delete.test.js        # 3.0.4.5  removeDream
+    dream-draft.test.js         # 3.0.4.6  blankFields/isMeaningful/serialize/parse/preview/commitPending/buildDreamInput
+    dream-create.test.js        # 3.0.4.6  newDreamError, createDreamRecord, findByDraftId
+    card-generation.test.js     # 3.0.4.7  RARITY_ODDS, rollRarity, generateCard determinism
+  storage/
+    draft-store.test.js         # 3.0.4.6  createDraftStore with memoryStorage / controllableStorage
+  fixtures/
+    dreams.js                   # 3.0.4.2  minimal frozen records (modern, legacy {mood}, no details, duplicate id)
+  helpers/
+    timezones.js                # 3.0.4.2  runInTimeZones(script, zones): child-process runner (generalises DT4)
+```
+
+- File names follow the existing `kebab-case.test.js` convention. `npm test` already discovers
+  `tests/**/*.test.js`, so **no package-script change is required**. `package.json` is not
+  modified in Phase 3.0.4. The optional `test:dreams` command is deferred to Phase 3.0.5 (owner
+  decision 7).
+- `fixtures/` and `helpers/timezones.js` are not `*.test.js` files and are never run as suites.
+- Every new helper gets a self-test in `tests/helpers/helpers.test.js`, as Phase 3.0.3 did.
+- Fixtures are fictional, deep-frozen and built with explicit rarities. They never call
+  `generateCard` with a real random roll. Records are built with plain literals so a test never
+  depends on another module's output by accident.
+- No new dependencies. Everything uses `node:test`, `node:assert/strict` and
+  `node:child_process`.
+
+## 9. Roadmap and acceptance criteria
+
+The estimates count unique **new** tests after combining duplicates and table-driving similar
+cases. They are estimates, not targets.
+
+| Subphase | Scope (checks) | New files | Fixtures and helpers | Est. new tests |
+|---|---|---|---|---:|
+| **3.0.4.2 Dates & Calendar** | 28: HR-DATES (all except 18) | `tests/dreams/dream-dates.test.js` | `tests/fixtures/dreams.js`, `tests/helpers/timezones.js` (+ self-test) | 15–18 |
+| **3.0.4.3 Mood Selection** | 35: HR-MOODS-01…31, 41, 42, 45, 46 (catalogue, selection, validation, `effectiveMoods`, labels, views) | `tests/dreams/mood-selection.test.js` | fixtures | 18–22 |
+| **3.0.4.4 Edit & Date Edit** | 39: HR-DEDIT-01…09, HR-EDIT (20), HR-MOODS-32…40 and 47 | `tests/dreams/dream-edit.test.js` | fixtures, `t.mock.method(Math, 'random')` | 22–26 |
+| **3.0.4.5 Delete** | 9: HR-DEL-01…09 | `tests/dreams/dream-delete.test.js` | fixtures (duplicate-id record) | 6–8 |
+| **3.0.4.6 Draft Storage & Recovery** | 50: HR-DRAFT (49), HR-DEDIT-10 | `tests/dreams/dream-draft.test.js`, `tests/dreams/dream-create.test.js`, `tests/storage/draft-store.test.js` | `memoryStorage`, `controllableStorage` (`hold`, `fail`), `gate`, `flush`, `waitFor`; document the two limitations in `tests/helpers/README.md` | 28–34 |
+| **3.0.4.7 Card Generation & Rarity** | 21: HR-RAR (18), HR-EDIT-21, HR-MOODS-43, 44 | `tests/dreams/card-generation.test.js` | `t.mock.method(Math, 'random')` | 8–12 |
+| **3.0.4.8 Final Coverage & Regression** | Reconcile all 189 rows. Mark each row's final active test. Run the manual checklist. | update `check-mapping.tsv` with an `active_test` column | — | 0–5 |
+| **Total** | 182 to migrate + 5 covered + 2 deferred = 189 | 8 test files, 1 fixture, 1 helper | | **≈ 97–125** (central ≈ 110) |
+
+After the full migration, the suite is expected to hold roughly 430–460 tests, up from 334.
+
+**Implementation order and rationale:**
+
+1. **3.0.4.2** comes first because it creates the shared fixture and the time-zone runner, which
+   later subphases reuse.
+2. **3.0.4.3** comes before edit, because edit asserts mood shapes.
+3. **3.0.4.4** comes before delete, because both use view invariants.
+4. **3.0.4.6** depends on the storage-helper limitations being documented first.
+5. **3.0.4.7** comes last, because it owns the canonical odds and determinism tests that
+   3.0.4.4 cross-references (HR-EDIT-20 uses the same `Math.random` mock pattern).
+
+**Acceptance criteria. Every subphase:**
+
+- Each check in scope maps to at least one assertion whose message starts with its `HR-…` ID.
+- Each new test fails when the behaviour it protects is deliberately broken. Mutation-check at
+  least one assertion per test group by temporarily editing a **copy** of the logic or by
+  injecting inputs; never by committing production changes.
+- No `sleep`, no real `Math.random` in an assertion path, and no host-TZ dependence. Every
+  storage test ends with `pending() === 0`.
+- Production code, archived scripts, dependencies and package scripts are unchanged. The storage
+  keys are unchanged.
+- `npm test`, `test:voice` (269), `test:i18n` (54), `typecheck`, `lint`,
+  `npx eslint tests --max-warnings 0` and `git diff --check` all pass. There are no skipped or
+  todo tests. The previous total plus the new tests equals the new total.
+- `check-mapping.tsv` stays at 189 rows. Only the `target`/`existing_test` notes change, and
+  only when a subphase completes.
+
+**Additional criteria per subphase:**
+
+- **3.0.4.2:** the time-zone matrix covers UTC, UTC+14, UTC−11, Shanghai and two DST zones. The
+  72-grid test fails on a single wrong grid. Effective-date tests follow owner decision 2, use
+  valid `createdAt` values only, and assert nothing about the both-invalid case.
+- **3.0.4.3:** `EMPTY_MOODS_ERROR` is asserted by identity. Legacy `{mood}` records read
+  correctly.
+- **3.0.4.4:** a zero-`Math.random`-calls assertion covers edits. Legacy records are not
+  rewritten. Future-date rejection uses stable inputs (`'9999-12-31'`), with no clock mocking
+  and no signature change.
+- **3.0.4.5:** nothing about the loader or samples is asserted (Phase 3.1/3.2).
+- **3.0.4.6:** none of S1, S2, S10 or S11 uses a timer. The reconciliation checks (S12–S14) use
+  `fail('removeItem')`. The two `controllableStorage` limitations are documented.
+- **3.0.4.7:** exact boundaries plus the exact 10,000-value distribution are tested. There are no
+  statistical assertions.
+- **3.0.4.8:** the 189 rows reconcile, and the deferred rows (HR-EDIT-07, HR-DEL-10a/b) are
+  re-listed for Phase 3.1/3.2 with the criteria below.
+
+### Deferred checks: future acceptance criteria
+
+| Check | Phase | The future test must |
+|---|---|---|
+| **HR-EDIT-07** (edit replaces, never duplicates) | 3.1 | Drive the **real** application list or repository implementation: `DreamsContext.updateDream`, or the repository it is extracted into, with injected storage. It must not use a copied list function. Assert that the edited record keeps its position, the count is unchanged, no id appears twice, id, `createdAt` and card are kept, and the persisted list equals the in-memory list. A failed write leaves both unchanged. |
+| **HR-DEL-10a** (persisted `"[]"` stays empty) | 3.1 | Load a stored `"[]"` through the real loader. Assert an empty collection, no write, and no reseeding. A later add writes exactly one record. |
+| **HR-DEL-10b** (missing key) | 3.2 | Assert that a missing key loads an empty collection and writes nothing destructive. Assert that a stored list containing the former sample dreams loads byte-for-byte unchanged (ids, cards, dates, rarity) and is never deleted, regenerated or relabelled. |
+| Read or parse failure (related to HR-DEL-10, not a historical check) | 3.1 | Assert that the app is blocked with a localized error and Retry. No mutation or destructive write occurs, persisted data is unchanged, and Retry recovers once the read succeeds. |
+
+## 10. Risks
+
+| Risk | Mitigation |
+|---|---|
+| Migrated tests freeze a known defect (the read-failure fallback) | That fallback is not asserted. HR-DEL-10 and HR-EDIT-07 are deferred. |
+| Tests encode the current `createdAt`-based stats | No stats tests in Phase 3.0.4. They are written with the Phase 3.4 change (owner decision 1). |
+| A test freezes "invalid timestamps resolve to today" | No such assertion. Fixtures keep `createdAt` valid, and Unknown Date is designed in Phase 3.1. |
+| Time-zone tests pass vacuously on a UTC CI or container | The child-process matrix sets `TZ` explicitly, so the host zone is irrelevant. |
+| Windows timer granularity (≈ 15.6 ms) breaks timing tests | There are no timing-based tests. The archived `coarse-timers.js` can be used for an audit. |
+| Validation runs only in the Linux container | Results are reported as Linux results. Windows and macOS runs are the owner's. |
+| Combined tests hide which historical check failed | Assertion messages carry the `HR-…` IDs. |
+| The `applyDreamEdit` today/tomorrow edge is untested through that function | Accepted limitation (owner decision 6: no experimental `mock.timers`, which prints an ExperimentalWarning on Node 22.23.4). The edge is covered by `isFutureKey(key, now)`. |
+| Fixture drift from real stored shapes | Fixtures mirror `seed.js` and the `Dream` type. Legacy shapes come from the historical scripts. |
+
+## 11. Owner decisions and remaining questions
+
+### Decisions recorded on 8 December 2026
+
+| # | Decision | Effect on this plan |
+|---|---|---|
+| 1 | **Dream statistics:** Night Streak uses the effective dream date; same-date dreams count as one streak day; a streak may end yesterday; Last 7 Days is today plus the previous six local calendar dates, never a rolling 168-hour window; the dream count counts records; the seven-day indicators count distinct dates. "This Week" is renamed "Last 7 Days", with consistent Chinese localization. | Implemented and tested in **Phase 3.4**, not during migration. No `dreamStats` tests in Phase 3.0.4. |
+| 2 | **Effective dream date:** a valid stored `dreamDate`, otherwise the local date of a valid `createdAt`. If both are invalid, the proposed Unknown Date applies: preserve the record, never fabricate today, exclude it from date-based statistics, and allow later recovery. | The `DATE_PLAN` checks are migrated with valid `createdAt` values. Nothing asserts that invalid timestamps resolve to today. `effectiveDreamDate` and its callers are unchanged. The recovery interface is designed in Phase 3.1. |
+| 3 | **Default record date:** yesterday stays the default; today and earlier valid dates remain selectable; future dates are never allowed. | HR-DRAFT-01 is migrated as approved. No production change. |
+| 4 | **Storage read failure:** distinguish missing data from failures; no samples and no empty replacement; block the app and all mutations and destructive writes; show a localized error with Retry; preserve the persisted data. | Phase 3.1 implementation and tests. Defines HR-DEL-10a and HR-EDIT-07 acceptance. |
+| 5 | **Sample dreams:** new installs start empty; persisted samples are never deleted, regenerated, relabelled or changed (ids, cards, dates, rarity). | Phase 3.2. Defines HR-DEL-10b acceptance. LZ1 is updated only then. |
+| 6 | **Clock mocking:** no experimental Node clock mocking in Phase 3.0.4. Prefer explicit `now`, fixed dates, deterministic fixtures, time-zone child processes and stable past/future inputs. No signature changes. | Applied in section 6 and to HR-DEDIT-08. The remaining limitations are documented. |
+| 7 | **Unified commands:** the optional `test:dreams` is deferred to Phase 3.0.5. `package.json` is not changed in Phase 3.0.4. | `npm test` discovery is used. |
+
+### Remaining unresolved design questions
+
+1. **Unknown Date (Phase 3.1).** How is a record with no valid date shown, and where (Collection,
+   Calendar, card detail)? How does the user correct it, and is a corrected date written as
+   `dreamDate` only, leaving `createdAt` untouched?
+2. **Blocked-load state (Phase 3.1).** The exact screen, its copy in both languages, and its
+   Retry behaviour. Is there any escape hatch (for example export) while the app is blocked? How
+   are read failures and parse failures (corrupt JSON, non-array data) told apart in the message?
+3. **Repository extraction (Phase 3.1).** Will the list and loader logic move out of
+   `DreamsContext` into a testable repository module? HR-EDIT-07 and HR-DEL-10a are best tested
+   against that module.
+4. **"Last 7 Days" Chinese wording (Phase 3.4).** The exact catalogue term (for example 最近 7 天
+   or 近七天) and its CJK layout.
+5. **Future E2E tooling.** Whether the preserved Playwright scenarios become automated E2E
+   (and with which tool on a development build), or remain a manual device checklist.
+6. **Sample identification (Phase 3.2).** No relabelling is allowed. Should the code still
+   recognise former sample ids at all, or treat them exactly like user dreams? The default
+   assumption is exactly like user dreams.
