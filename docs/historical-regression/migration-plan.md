@@ -542,7 +542,7 @@ After the full migration, the suite is expected to hold roughly 430–460 tests,
   and leaves the record as stored, and these tests accept that. No record is repaired or
   rewritten during this test migration.
 
-**3.0.4.4 Edit & Date Edit: implemented and validated, awaiting owner approval to commit.**
+**3.0.4.4 Edit & Date Edit: committed (`ecf08fd`), reviewed and validated on Windows by the owner.**
 
 - **Migrated checks:** all 39 checks assigned to this subphase. That is HR-DEDIT-01…09,
   HR-EDIT-01…06, 08…20 and 23, and HR-MOODS-32…40 and 47: 37 MIGRATE plus 2 REFACTOR
@@ -639,6 +639,75 @@ After the full migration, the suite is expected to hold roughly 430–460 tests,
   behaviour: rarity rolled once and never re-rolled by an edit. An approved change would come
   with matching production-code and test updates, for example to HR-EDIT-02/20 and the 3.0.4.7
   rarity checks.
+
+**3.0.4.5 Delete: implemented and validated, awaiting owner approval to commit.**
+
+- **Migrated checks:** all 9 checks assigned to this subphase (HR-DEL-01…09, all MIGRATE). No
+  classification changed, and the totals are still 161 / 21 / 5 / 2 = 189. HR-DEL-10 stays
+  DEFERRED to Phase 3.1/3.2, with its row unchanged; the archived script's copied loader is not
+  migrated.
+- **New tests:** `tests/dreams/dream-delete.test.js`, 9 tests (DL1–DL9) in 3 suites. They call
+  the real `removeDream` and `toDreamViews` on five deep-frozen fixture dreams with known
+  rarities (2 common, 1 rare, 1 epic, 1 legendary): a legacy record, a stored motif, details,
+  dream dates.
+  - Expected survivor lists and rarity counts are written out explicitly, not computed with the
+    deletion code.
+  - Deleting the first, middle and last record is checked.
+  - Survivors are compared by id: same object, same serialised record, and the same displayed
+    rarity, artwork, element, title, text, emotions, date and details.
+  - The displayed card number is deliberately not asserted. It follows recording order, so
+    deleting an earlier dream renumbers later ones, which is current behaviour.
+- **Invalid and repeated deletion:**
+  - Unknown ids (including a different case and a leading space), an empty id, an empty
+    collection and an already deleted id all throw.
+  - The collection is unchanged afterwards.
+  - Error text is not asserted.
+  - An empty-id request also throws when a malformed record has an empty id. This protects the
+    explicit guard in `removeDream`, which a mutation check showed was otherwise untested.
+- **Duplicate ids:** this is defensive behaviour for malformed data, not an endorsement of
+  duplicate ids. Exactly one of two records sharing an id is removed. The remaining one is one of
+  the original objects, unchanged, and unrelated records stay in order. Which twin is removed is
+  deliberately not specified. Duplicate validation and recovery belong to Phase 3.1.
+- **Final record:** deleting the only dream returns `[]`, which serialises as `"[]"`, and the
+  input is unchanged. This is the pure result only; it says nothing about persistence, restart
+  behaviour or AsyncStorage durability (HR-DEL-10a, Phase 3.1).
+- **Mutation checks**, run on a scratch copy (deleted afterwards; production hashes unchanged):
+  10 of 12 mutants were detected.
+  - **Detected:**
+    - Wrong record deleted.
+    - Every duplicate deleted.
+    - An extra neighbour deleted.
+    - Input changed in place.
+    - Survivors reordered.
+    - Survivors replaced by copies.
+    - Survivor cards replaced by copies.
+    - Unknown id silently succeeding.
+    - The old list returned after deleting the final record.
+    - The empty-id guard removed (caught after the assertion above was added).
+  - **Not detected, accepted by the owner:**
+    - Deleting the last duplicate instead of the first is outside the approved behavioural
+      contract. That contract requires exactly one matching record to be removed and unrelated
+      records to stay unchanged, which DL8 enforces; which of the two twins goes is not part of
+      it.
+    - Returning `slice(1)` for a valid one-record deletion is equivalent. It yields the same new
+      empty array, and the missing-id and unknown-id validation stays intact (DL6, DL7).
+    - No assertions were added just to raise the mutation score.
+- **Production defects:** none found in `removeDream`.
+- **Still deferred:** pure deletion logic is covered here; storage integration is not.
+  HR-DEL-10a/b and the Phase 3.1/3.2 requirements are in section 9.
+  - **Phase 3.1:**
+    - Persist the empty collection after the final dream is deleted.
+    - Recover persisted empty collections as empty.
+    - Handle storage write failures, with safe retry.
+    - Never restore deleted records after a restart.
+    - Validate and recover duplicate ids.
+    - Never fall back destructively after a storage read or parse failure.
+    - Test all of this against the real storage or repository code.
+  - **Phase 3.2:**
+    - New installations start with an empty collection.
+    - Previously saved sample dreams are preserved unchanged.
+  - The invalid-motif defect (3.0.4.4) also stays deferred to Phase 3.1. The Dream Classification
+    System remains a planning note only.
 
 **Implementation order and rationale:**
 
