@@ -434,7 +434,7 @@ After the full migration, the suite is expected to hold roughly 430–460 tests,
 
 ### Progress
 
-**3.0.4.2 Dates & Calendar: implemented and validated, awaiting owner approval to commit.**
+**3.0.4.2 Dates & Calendar: committed (`5a31b98`), reviewed and validated on Windows by the owner.**
 
 - **Migrated checks:** all 28 checks assigned to this subphase (20 MIGRATE, 8 REFACTOR).
   HR-DATES-18 stays ALREADY_COVERED (i18n DT1/DT2/DT4). No classification changed, and the
@@ -486,9 +486,8 @@ After the full migration, the suite is expected to hold roughly 430–460 tests,
   the Windows validation of 3.0.4.2 as passed. macOS has not been run. On any platform,
   `runInTimeZone` fails loudly, rather than passing, if `TZ` or the ICU zone data is not
   honoured.
-- **Committed:** `5a31b98`.
 
-**3.0.4.3 Mood Selection: implemented and validated, awaiting owner approval to commit.**
+**3.0.4.3 Mood Selection: committed (`e2420cc`), reviewed and validated on Windows by the owner.**
 
 - **Migrated checks:** all 35 checks assigned to this subphase (HR-MOODS-01…31, 41, 42, 45, 46;
   all MIGRATE). No classification changed, and the totals are still 161 / 21 / 5 / 2 = 189.
@@ -542,6 +541,104 @@ After the full migration, the suite is expected to hold roughly 430–460 tests,
   its modern `moods[0]` remains a storage-integrity consideration. `effectiveMoods` reads `moods`
   and leaves the record as stored, and these tests accept that. No record is repaired or
   rewritten during this test migration.
+
+**3.0.4.4 Edit & Date Edit: implemented and validated, awaiting owner approval to commit.**
+
+- **Migrated checks:** all 39 checks assigned to this subphase. That is HR-DEDIT-01…09,
+  HR-EDIT-01…06, 08…20 and 23, and HR-MOODS-32…40 and 47: 37 MIGRATE plus 2 REFACTOR
+  (HR-DEDIT-08 and HR-EDIT-20). No classification changed, and the totals are still
+  161 / 21 / 5 / 2 = 189.
+- **Not migrated here:**
+  - HR-EDIT-07, the list replacement, stays DEFERRED to Phase 3.1. The archived script's own
+    list code is not presented as production coverage.
+  - HR-EDIT-21 moves to 3.0.4.7.
+  - HR-EDIT-22 is already covered.
+  - HR-DEDIT-10 moves to 3.0.4.6.
+- **New tests:** `tests/dreams/dream-edit.test.js`, 23 tests (DE1–DE23) in 5 suites: identity,
+  card and randomness; text, title and details; artwork and presentation; date editing; mood
+  editing.
+  - Fixtures are the existing deep-frozen records from `tests/fixtures/dreams.js`, unchanged.
+  - Every kind of edit (text, title, mood, details, date) is applied to both a legacy record and
+    a full modern record.
+- **Identity and card:** id and `createdAt` are equal. The card is the same object and equal to a
+  snapshot field by field (title, rarity, element, symbols, glyph, interpretation).
+  - **HR-EDIT-20:** `t.mock.method(Math, 'random')` (restored automatically) is installed after
+    the fixtures are built. It records zero calls over 200 edits, and a sanity call proves the
+    mock intercepts.
+- **Artwork:**
+  - The motif-freeze test first asserts that, without freezing, the edited text and title would
+    derive different art (moths → door).
+  - Card numbering is checked on three records with distinct `createdAt`. That includes a date
+    edit that moves one dream before every other dream, so a number derived from the dream date
+    would be caught.
+- **Dates:**
+  - Invalid keys are rejected.
+  - `9999-12-31` is the stable future date.
+  - A fixed past date, 2024-02-29 and a key built from `todayKey()` just before the call are
+    accepted. If the call happens just after midnight, that key is yesterday's, which is still
+    accepted, so the test cannot flake.
+  - No clock mocking, no signature change.
+- **Details:** an edit without a `details` property keeps the details. A supplied `details`
+  object is the complete editable state, as documented on `DreamEdit` in `src/data/types.ts`:
+  editable fields it omits or empties are removed, unknown keys are kept, `lucid: false` is kept,
+  and the property disappears when nothing remains.
+- **Mood edits:** use the shared validator (`assertValidMoods`); the empty selection is
+  identified by `EMPTY_MOODS_ERROR`. A caller-owned mood array is mutated after the edit to prove
+  the stored copy is independent.
+- **Mutation checks**, run on a scratch copy (deleted afterwards; production hashes unchanged):
+  all 25 mutants were detected.
+  - Changed id.
+  - Replaced `createdAt`.
+  - Card replaced by an equal copy.
+  - Card regenerated.
+  - Rarity re-rolled.
+  - Artwork not frozen.
+  - Frozen motif lost on a later edit.
+  - `dreamDate` ignored.
+  - `dreamDate` added to legacy records.
+  - Invalid dates accepted.
+  - Future dates accepted.
+  - Primary mood not updated.
+  - Invalid moods accepted.
+  - Original record mutated.
+  - Caller mood array kept by reference.
+  - Unknown detail keys deleted.
+  - Cleared fields kept.
+  - `lucid: false` dropped.
+  - Empty details object kept.
+  - Title not trimmed.
+  - Title not removed.
+  - Text not trimmed.
+  - Invalid stored motif honoured.
+  - Card numbers by dream date.
+  - Omitted details cleared.
+- **Discovered defect: Phase 3.1 follow-up, reported and not fixed.**
+  - **Current behaviour:**
+    - `motifFor` ignores an invalid stored `motif` and derives valid artwork from the text.
+    - `applyDreamEdit` treats any truthy `motif` as already frozen, so it keeps an invalid one.
+    - Editing the text can therefore change the displayed artwork, for example from moths before
+      the edit to door after it.
+
+    Only corrupt or foreign stored data is affected. The tests assert neither behaviour, so the
+    defect is not encoded as a requirement.
+  - **Proposed acceptance criteria for the future repair:**
+    - Preserve valid stored motifs.
+    - When the stored motif is invalid, preserve the valid artwork that was actually displayed
+      before the edit.
+    - Do not rewrite unrelated historical records.
+    - Preserve the dream's id, `createdAt` and card content.
+    - Add focused regression tests with the repair.
+
+    The exact repair policy is subject to Phase 3.1 design and owner approval.
+- **Limitation:** `applyDreamEdit` has no injectable clock, so the exact today/tomorrow edge is
+  covered only by `isFutureKey(key, now)` in the dates suite (HR-DATES-12).
+- **Planning note, not an implementation requirement:** the owner is considering replacing the
+  personal Dream Card's random rarity with a Dream Classification System (Dream Types) in a
+  future phase. Dream Gallery would keep its own rarity, and existing stored dreams and cards
+  would be preserved. Until such a change is approved, these tests protect the current rarity
+  behaviour: rarity rolled once and never re-rolled by an edit. An approved change would come
+  with matching production-code and test updates, for example to HR-EDIT-02/20 and the 3.0.4.7
+  rarity checks.
 
 **Implementation order and rationale:**
 
