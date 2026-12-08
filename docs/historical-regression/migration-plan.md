@@ -230,9 +230,13 @@ HR-DEL-10 keeps its original ID but is tracked as two requirements:
 
 A read or parse failure is neither case: it is the Phase 3.1 blocked state.
 
-Active test **LZ1** (`tests/i18n/i18n.test.js`) asserts the record screen offers a sample text.
-It is not historical. It, and any other affected legacy test, is updated only when the approved
-Phase 3.2 behaviour is implemented.
+Active test **LZ1** (`tests/i18n/i18n.test.js`) is not historical. It protects the Record
+screen's **sample-text insertion** behaviour: the localized sample text and title fill the form,
+and a typed title is kept. That feature is distinct from the **automatic seeding of sample
+dreams** on first installation, which Phase 3.2 removes. The two features must not be conflated:
+removing first-install seeding does not by itself remove or change sample-text insertion. When
+Phase 3.2 is implemented, revise only the assertions (in LZ1 or elsewhere) that are actually
+affected by the approved Phase 3.2 changes.
 
 ### Effective dream date, Night Streak and Last 7 Days
 
@@ -395,7 +399,7 @@ tests/
   fixtures/
     dreams.js                   # 3.0.4.2  minimal frozen records (modern, legacy {mood}, no details, duplicate id)
   helpers/
-    timezones.js                # 3.0.4.2  runInTimeZones(script, zones): child-process runner (generalises DT4)
+    timezones.js                # 3.0.4.2  runInTimeZone(zone, fn, options): child process with verified offsets
 ```
 
 - File names follow the existing `kebab-case.test.js` convention. `npm test` already discovers
@@ -427,6 +431,60 @@ cases. They are estimates, not targets.
 | **Total** | 182 to migrate + 5 covered + 2 deferred = 189 | 8 test files, 1 fixture, 1 helper | | **≈ 97–125** (central ≈ 110) |
 
 After the full migration, the suite is expected to hold roughly 430–460 tests, up from 334.
+
+### Progress
+
+**3.0.4.2 Dates & Calendar: implemented and validated, awaiting owner approval to commit.**
+
+- **Migrated checks:** all 28 checks assigned to this subphase (20 MIGRATE, 8 REFACTOR).
+  HR-DATES-18 stays ALREADY_COVERED (i18n DT1/DT2/DT4). No classification changed, and the
+  totals are still 161 / 21 / 5 / 2 = 189. Each row's `existing_test` now names its test.
+- **New tests:** 28 in all, in 10 new suites.
+  - **`tests/dreams/dream-dates.test.js`:** 22 tests in 8 suites. DD1–DD16 run in the host
+    zone with local wall-clock inputs. DZ (6 tests) re-runs the zone-sensitive checks in UTC,
+    Pacific/Kiritimati, Pacific/Pago_Pago, Asia/Shanghai, America/New_York and Europe/Berlin.
+  - **`tests/helpers/helpers.test.js`:** 6 tests in 2 suites. HT1–HT5 test the time-zone
+    helper, and HF1 tests the fixtures.
+- **Calendar-grid reference (HR-DATES-24):** independent of the production date code.
+  - Day counts come from `Date.UTC(y, m, 0)`.
+  - First weekdays come from a running day counter starting at 2023-01-01, a Sunday.
+  - The reference is cross-checked against Sakamoto's weekday formula, anchor dates and the
+    2,192-day total.
+  - Each production grid is checked property by property (row count, 7 cells per row, leading
+    and trailing blanks, every date once and in order), then cell by cell.
+  - The historical `ok(true)` sentinel is gone.
+- **Additional coverage, not counted among the 189 historical checks:**
+  - EU fall-back (2026-10-25) day arithmetic and "yesterday".
+  - The skipped spring-forward hour and the repeated fall-back hour.
+  - 32 instants either side of local midnight and of every DST switch, compared per zone with an
+    `Intl` reference.
+  - All 72 grids in each of the six zones.
+  - `weekdayIndex` for every day of 2023–2028 against Sakamoto's formula.
+  - `addMonths` for −30…+30 months against a one-month-at-a-time reference, with frozen inputs.
+  - Additional malformed keys and month-end arithmetic.
+- **Mutation checks**, run on a scratch copy so production files were never edited:
+  - 13 of 14 mutants are detected. These include a lost century leap rule, February always
+    accepting the 29th, grid shift and padding errors, two "mutually consistent" defects
+    (Sunday-first weekdays; a 31-day April), UTC instead of local components, createdAt before
+    dreamDate, oldest-first ordering, DST-unsafe 24-hour arithmetic, today counted as future,
+    `compareMonths` ignoring the year, and loose key formats.
+  - The UTC-instead-of-local and DST-arithmetic mutants are detected only by the DZ matrix.
+  - The undetected mutant (`Math.trunc` for `Math.floor` in `addMonths`) is **equivalent
+    within the supported date domain**, so no test was added for it.
+    - The domain is the date keys `parseKey` accepts: four-digit years 0001–9999 (`year >= 1`),
+      months 1–12. The Calendar only navigates between such months.
+    - `addMonths` computes `index = year * 12 + (month - 1) + n`. For any start and result month
+      in the domain, `index >= 12`. `Math.trunc` and `Math.floor` are identical for every
+      non-negative number.
+    - They differ only when `index < 0`, which means a result before January of year 0. There,
+      `index % 12` is also negative, so both versions return an invalid month anyway.
+    - A test for that case would pin behaviour outside the product's domain, so none was added
+      just to reach a 100 % mutation score.
+- **Production defects:** none found in `dreamDates.ts` within the migrated scope. The
+  both-dates-invalid fallback to today remains untested by design (Unknown Date, Phase 3.1).
+- **Limitations:** the zone matrix has been validated only on Linux (Node 22.23.4). On Windows,
+  `runInTimeZone` fails loudly, rather than passing, if `TZ` or the ICU zone data is not
+  honoured. That must be confirmed on the owner's Windows machine.
 
 **Implementation order and rationale:**
 
@@ -505,7 +563,7 @@ After the full migration, the suite is expected to hold roughly 430–460 tests,
 | 2 | **Effective dream date:** a valid stored `dreamDate`, otherwise the local date of a valid `createdAt`. If both are invalid, the proposed Unknown Date applies: preserve the record, never fabricate today, exclude it from date-based statistics, and allow later recovery. | The `DATE_PLAN` checks are migrated with valid `createdAt` values. Nothing asserts that invalid timestamps resolve to today. `effectiveDreamDate` and its callers are unchanged. The recovery interface is designed in Phase 3.1. |
 | 3 | **Default record date:** yesterday stays the default; today and earlier valid dates remain selectable; future dates are never allowed. | HR-DRAFT-01 is migrated as approved. No production change. |
 | 4 | **Storage read failure:** distinguish missing data from failures; no samples and no empty replacement; block the app and all mutations and destructive writes; show a localized error with Retry; preserve the persisted data. | Phase 3.1 implementation and tests. Defines HR-DEL-10a and HR-EDIT-07 acceptance. |
-| 5 | **Sample dreams:** new installs start empty; persisted samples are never deleted, regenerated, relabelled or changed (ids, cards, dates, rarity). | Phase 3.2. Defines HR-DEL-10b acceptance. LZ1 is updated only then. |
+| 5 | **Sample dreams:** new installs start empty; persisted samples are never deleted, regenerated, relabelled or changed (ids, cards, dates, rarity). | Phase 3.2. Defines HR-DEL-10b acceptance. LZ1 (sample-text insertion, a separate feature) is revised only where the approved Phase 3.2 changes affect it. |
 | 6 | **Clock mocking:** no experimental Node clock mocking in Phase 3.0.4. Prefer explicit `now`, fixed dates, deterministic fixtures, time-zone child processes and stable past/future inputs. No signature changes. | Applied in section 6 and to HR-DEDIT-08. The remaining limitations are documented. |
 | 7 | **Unified commands:** the optional `test:dreams` is deferred to Phase 3.0.5. `package.json` is not changed in Phase 3.0.4. | `npm test` discovery is used. |
 

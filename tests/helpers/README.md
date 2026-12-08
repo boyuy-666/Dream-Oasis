@@ -34,7 +34,13 @@ in Windows `cmd`/PowerShell and macOS/Linux shells).
 | `storage.js` | Generic key-value storage fakes (below). | no |
 | `errors.js` | `syncErrorCode(fn, ErrorClass)`: `null` if `fn` does not throw, `error.code` for an instance of `ErrorClass`, otherwise `String(error)`. | no |
 | `fakes.js` | Voice-specific fakes: `fakeModelFs`, `fakeRecordingFs`, `fakeDriver`, `fakeEngine`, `whisperLikeEngine`. | yes (`@/voice/models/catalog`) |
-| `helpers.test.js` | Tests for `async.js`, `storage.js` and `errors.js`. | no |
+| `timezones.js` | Runs a function in a child process with an explicit `TZ` and verified UTC offsets (below). | no (a child may preload `register.js`) |
+| `helpers.test.js` | Tests for `async.js`, `storage.js`, `errors.js`, `timezones.js` and `../fixtures/dreams.js`. | no |
+
+Shared test data lives in `tests/fixtures/` (not `*.test.js`, so never run as a suite):
+`dreams.js` builds minimal, fictional, deep-frozen dream records with explicit ids, timestamps
+and cards (`makeDream`, `makeLegacyDream`, `CARDS`, `localISO`, `deepFreeze`); nothing in it is
+random or loads application code.
 
 ### `async.js`
 
@@ -66,6 +72,25 @@ in Windows `cmd`/PowerShell and macOS/Linux shells).
     AsyncStorage failures are not guaranteed to be atomic or to leave persisted data unchanged,
     so these tests do not prove the app survives partial or corrupted writes; cover such cases
     explicitly (e.g. by seeding `data` with truncated or invalid values).
+
+### `timezones.js`
+
+- `runInTimeZone(zone, fn, { input, preload, timeoutMs = 20000, label })` — runs `fn(input)` in
+  a child `process.execPath` with `TZ=zone` and returns `{ zone, resolvedZone, offsets, value }`.
+  `fn` must be self-contained (it is serialised; load modules inside it) and return JSON. The
+  script is passed on stdin: no shell, no machine paths, the same on Windows, macOS and Linux.
+  The inherited environment is kept (only `NODE_TEST_CONTEXT` is removed).
+- It throws, naming `label` and the zone, when the child throws, exits non-zero, times out or
+  returns nothing, and when the child's resolved zone or its UTC offsets at the `PROBES` instants
+  (winter, summer, and either side of the 2026 US and EU DST switches) differ from
+  `EXPECTED_OFFSETS`. A platform that ignores `TZ` therefore fails instead of passing in UTC.
+- `TIME_ZONES` — the date matrix: `UTC`, `Pacific/Kiritimati` (UTC+14), `Pacific/Pago_Pago`
+  (UTC−11), `Asia/Shanghai`, `America/New_York` and `Europe/Berlin` (DST). Another zone needs
+  its expected offsets added first.
+- `zonedDateKey(ms, zone)` — the `YYYY-MM-DD` of an instant in a zone via `Intl`, an expected
+  value that does not use the app's date code.
+- Use it for code whose result depends on the process time zone; in-process tests with local
+  wall-clock inputs (`new Date(y, m - 1, d, h, min)`) stay the default.
 
 ## Fakes that look alike but are kept separate on purpose
 

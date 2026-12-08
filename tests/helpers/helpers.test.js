@@ -1,6 +1,7 @@
 // Phase 3.0.3: tests for the shared test helpers themselves (HA async, HS storage, HE errors,
 // HI isolation). They pin the behaviour other suites rely on — in particular the event-loop turn
 // counts of nextTurn() and flush(), and the deterministic fault injection of controllableStorage.
+// Phase 3.0.4.2 adds HT (time-zone child processes) and HF (dream fixtures).
 const { describe, test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -9,6 +10,8 @@ const path = require('node:path');
 const { sleep, nextTurn, flush, waitFor, gate } = require('./async');
 const { memoryStorage, controllableStorage } = require('./storage');
 const { syncErrorCode } = require('./errors');
+const { TIME_ZONES, PROBES, EXPECTED_OFFSETS, runInTimeZone, zonedDateKey } = require('./timezones');
+const { CARDS, localISO, makeDream, makeLegacyDream } = require('../fixtures/dreams');
 
 /** Counts event-loop turns: increments once per check phase until stopped. */
 function turnCounter() {
@@ -129,5 +132,78 @@ describe('helper isolation', () => {
       const src = fs.readFileSync(path.join(path.dirname(module.filename), file), 'utf8');
       assert.doesNotMatch(src, /require\(['"](@\/|\.\.\/|\.\/fakes|\.\/register)/, `${file} must stay generic`);
     }
+  });
+});
+
+describe('time-zone helper', () => {
+  const HERE = path.dirname(module.filename);
+  test('HT1 each matrix zone is really applied: TZ, resolved zone and actual offsets, including both DST switches', () => {
+    assert.deepEqual(TIME_ZONES, ['UTC', 'Pacific/Kiritimati', 'Pacific/Pago_Pago', 'Asia/Shanghai', 'America/New_York', 'Europe/Berlin']);
+    for (const zone of TIME_ZONES) {
+      const r = runInTimeZone(zone, (input) => ({ tz: process.env.TZ, input }), { input: { n: 1, zone } });
+      assert.equal(r.value.tz, zone);
+      assert.deepEqual(r.value.input, { n: 1, zone }, `${zone}: input round-trips as JSON`);
+      assert.deepEqual(r.offsets.map((o) => o.minutes), EXPECTED_OFFSETS[zone], `${zone}: offsets`);
+    }
+    const name = (i) => PROBES[i].name;
+    const ny = EXPECTED_OFFSETS['America/New_York'];
+    const berlin = EXPECTED_OFFSETS['Europe/Berlin'];
+    assert.ok(/before US spring/.test(name(2)) && ny[2] === -300 && ny[3] === -240, 'US spring-forward: EST → EDT');
+    assert.ok(/before US fall/.test(name(4)) && ny[4] === -240 && ny[5] === -300, 'US fall-back: EDT → EST');
+    assert.ok(/before EU spring/.test(name(6)) && berlin[6] === 60 && berlin[7] === 120, 'EU spring-forward: CET → CEST');
+    assert.ok(/before EU fall/.test(name(8)) && berlin[8] === 120 && berlin[9] === 60, 'EU fall-back: CEST → CET');
+  });
+  test('HT2 a failure in the child is propagated with the zone and the label; so is an ignored TZ', () => {
+    assert.throws(
+      () => runInTimeZone('Asia/Shanghai', () => { require('node:assert/strict').equal(1, 2, 'HR-TEST boom'); }, { label: 'HR-TEST' }),
+      (e) => /\[HR-TEST\] \[TZ=Asia\/Shanghai\] child process exited with 1/.test(e.message) && /HR-TEST boom/.test(e.message));
+    assert.throws(
+      () => runInTimeZone('UTC', async () => { throw new Error('async boom'); }, { label: 'L' }),
+      /\[L\] \[TZ=UTC\] child process exited with 1:[\s\S]*async boom/);
+    // A child whose zone silently differs from the request is refused, not reported as a pass.
+    assert.throws(
+      () => runInTimeZone('Asia/Shanghai', () => { process.env.TZ = 'UTC'; return 1; }, { label: 'L' }),
+      /\[L\] \[TZ=Asia\/Shanghai\] TZ was not applied: the child resolved UTC/);
+  });
+  test('HT3 a child that never finishes is stopped by the timeout', () => {
+    assert.throws(() => runInTimeZone('UTC', () => { for (;;) { /* spin */ } }, { timeoutMs: 1000, label: 'L' }),
+      /\[L\] \[TZ=UTC\] child process failed: timed out after 1000 ms/);
+  });
+  test('HT4 the child inherits the environment (except NODE_TEST_CONTEXT); bad arguments are refused', () => {
+    const { value } = runInTimeZone('UTC', () => Object.keys(process.env));
+    const expected = Object.keys(process.env).filter((k) => k !== 'NODE_TEST_CONTEXT' && k !== 'TZ');
+    for (const k of expected) assert.ok(value.includes(k), `inherited ${k}`);
+    assert.ok(!value.includes('NODE_TEST_CONTEXT'));
+    assert.throws(() => runInTimeZone('Mars/Olympus', () => 1), /unsupported zone/);
+    assert.throws(() => runInTimeZone('UTC', 'code'), /fn must be a function/);
+    assert.throws(() => runInTimeZone('UTC', () => 1, { timeoutMs: 0 }), /timeoutMs must be a positive integer/);
+  });
+  test('HT5 zonedDateKey is an Intl reference; helper and fixture files stay generic and are never discovered as tests', () => {
+    assert.equal(zonedDateKey(Date.UTC(2026, 10, 17, 10, 30), 'Pacific/Kiritimati'), '2026-11-18');
+    assert.equal(zonedDateKey(Date.UTC(2026, 10, 17, 10, 30), 'Pacific/Pago_Pago'), '2026-11-16');
+    assert.equal(zonedDateKey(Date.UTC(2026, 2, 8, 4, 59), 'America/New_York'), '2026-03-07');
+    for (const file of [path.join(HERE, 'timezones.js'), path.join(HERE, '..', 'fixtures', 'dreams.js')]) {
+      const src = fs.readFileSync(file, 'utf8');
+      assert.doesNotMatch(src, /require\(['"](@\/|\.\.\/|\.\/fakes|\.\/register)/, `${path.basename(file)} must stay generic`);
+      assert.doesNotMatch(path.basename(file), /\.test\.js$/, `${path.basename(file)} is support code, not a test file`);
+      assert.doesNotMatch(src, /Math\.random|node:test/, `${path.basename(file)} uses no randomness and registers no tests`);
+    }
+    assert.deepEqual(fs.readdirSync(path.join(HERE, '..', 'fixtures')).filter((f) => f.endsWith('.test.js')), []);
+  });
+});
+
+describe('dream fixtures', () => {
+  test('HF1 fixtures are explicit, frozen and fictional; legacy records have only the legacy fields', () => {
+    assert.throws(() => makeDream({ createdAt: localISO(2026, 1, 1) }), /explicit id/);
+    assert.throws(() => makeDream({ id: 'x' }), /explicit createdAt/);
+    const d = makeDream({ id: 'd1', createdAt: '2026-11-17T07:00:00.000Z', dreamDate: '2026-11-16', card: CARDS.epic });
+    assert.ok(Object.isFrozen(d) && Object.isFrozen(d.card) && Object.isFrozen(d.moods));
+    assert.equal(d.card.rarity, 'epic');
+    assert.ok(!('dreamDate' in makeDream({ id: 'd2', createdAt: '2026-11-17T07:00:00.000Z', dreamDate: undefined })));
+    assert.deepEqual(Object.keys(CARDS).map((r) => CARDS[r].rarity), ['common', 'rare', 'epic', 'legendary']);
+    const legacy = makeLegacyDream({ id: 'l1', createdAt: '2026-11-12T23:50:00.000Z' });
+    assert.deepEqual(Object.keys(legacy).sort(), ['card', 'createdAt', 'id', 'mood', 'text']);
+    const t = new Date(localISO(2026, 11, 17, 0, 15));
+    assert.deepEqual([t.getFullYear(), t.getMonth() + 1, t.getDate(), t.getHours(), t.getMinutes()], [2026, 11, 17, 0, 15], 'localISO is a local wall-clock time');
   });
 });
