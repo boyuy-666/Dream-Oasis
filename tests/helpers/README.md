@@ -72,6 +72,17 @@ random or loads application code.
     AsyncStorage failures are not guaranteed to be atomic or to leave persisted data unchanged,
     so these tests do not prove the app survives partial or corrupted writes; cover such cases
     explicitly (e.g. by seeding `data` with truncated or invalid values).
+  - Known limitations (keep tests unambiguous):
+    1. `pending()` counts only *unconsumed* failure and hold instructions. A hold that an
+       operation has already reached, but that is still waiting for `release()`, is not
+       counted, so `pending() === 0` alone never proves that everything has finished. Release
+       every hold explicitly (e.g. in `t.after(() => h.release())`) and await every operation
+       you started before asserting it.
+    2. Failure matching happens *after* a held operation is released. While one call is held,
+       another matching call may reach the failure check first and consume the injected
+       failure. Avoid combining `hold` and `fail` on the same operation unless the order is
+       explicitly controlled, scope failures with `key`, and check `log` to see which call
+       failed.
 
 ### `timezones.js`
 

@@ -640,7 +640,7 @@ After the full migration, the suite is expected to hold roughly 430–460 tests,
   with matching production-code and test updates, for example to HR-EDIT-02/20 and the 3.0.4.7
   rarity checks.
 
-**3.0.4.5 Delete: implemented and validated, awaiting owner approval to commit.**
+**3.0.4.5 Delete: committed (`92a6e34`), reviewed and validated on Windows by the owner.**
 
 - **Migrated checks:** all 9 checks assigned to this subphase (HR-DEL-01…09, all MIGRATE). No
   classification changed, and the totals are still 161 / 21 / 5 / 2 = 189. HR-DEL-10 stays
@@ -708,6 +708,151 @@ After the full migration, the suite is expected to hold roughly 430–460 tests,
     - Previously saved sample dreams are preserved unchanged.
   - The invalid-motif defect (3.0.4.4) also stays deferred to Phase 3.1. The Dream Classification
     System remains a planning note only.
+
+**3.0.4.6 Draft Storage & Recovery: implemented and validated, awaiting owner approval to commit.**
+
+- **Migrated checks:** all 50 checks assigned to this subphase: HR-DRAFT-01, 03…05, 07…51 and
+  HR-DEDIT-10. That is 44 MIGRATE plus 6 REFACTOR: HR-DRAFT-38, 39, 40, 47 and 48 (timer-based
+  originals) and HR-DEDIT-10 (stale copied rule). No classification changed, and the totals are
+  still 161 / 21 / 5 / 2 = 189. HR-DRAFT-02 and 06 stay ALREADY_COVERED (dictation D10) and were
+  not duplicated.
+- **New tests:** 38 in 10 suites, against the 28–34 estimate.
+
+  | File | Tests | Suites | Covers |
+  |---|---:|---:|---|
+  | `tests/dreams/dream-draft.test.js` | 16 (DF1–DF16) | 4 | defaults and meaningful content; serialisation and parsing; the recovery preview; committing unconfirmed input and building the new-dream input |
+  | `tests/dreams/dream-create.test.js` | 9 (DC1–DC9) | 2 | `newDreamError`; `createDreamRecord`; `findByDraftId` |
+  | `tests/storage/draft-store.test.js` | 13 (DS1–DS13) | 4 | ordering; ownership and unreadable drafts; storage failures; reconciliation |
+
+  Fixtures are local draft objects plus the existing `tests/fixtures/dreams.js`, unchanged. No
+  shared helper was changed or added.
+- **Draft model:**
+  - Expected objects are written out: the blank form, a full round-trip including version,
+    draftId and updatedAt, and the documented defaults for older drafts.
+  - All 13 archived malformed drafts are invalid with their exact raw text. Invalid JSON, a
+    non-object and an unsupported version are told apart by reason, and the other cases are
+    malformed fields.
+  - Only `null` or `undefined` is "no draft"; an empty stored string is invalid.
+  - The preview checks title preference, `isTitle`, the English mode labels and 90-character
+    truncation. Timestamp formatting is not frozen; PR5 covers it.
+- **Creation:**
+  - The Record form defaults to yesterday. `createDreamRecord` defaults an omitted `dreamDate` to
+    the local date of the explicit `now`, keeps today and past dates, and throws
+    `DreamValidationError` for future or invalid dates (HR-DEDIT-10, against the real function).
+  - `Math.random` is mocked with `t.mock.method`, installed after the fixtures are built and
+    restored automatically.
+    - A valid creation rolls rarity exactly once.
+    - An idempotent retry and a refused creation make zero calls.
+    - A sanity call proves the mock intercepts.
+  - Single and triple id collisions get the first free id.
+  - `findByDraftId` never matches a missing or empty draftId.
+- **Draft store, all deterministic:**
+  - Every test uses its own `controllableStorage` and store, and has a 5-second bound.
+  - In-flight writes are forced with `hold` and `await h.reached`; nothing waits on a timer. Holds
+    are released in `t.after`, even if an assertion fails.
+  - Every started operation is awaited, and every test ends with `pending() === 0` and the
+    unrelated `dream-oasis:dreams:v1` value unchanged.
+  - Each scenario checks outcomes, the storage call log and the final stored values:
+    - S1: immediate saves coalesce, and so do saves behind a held write.
+    - S2 and S3: a discard during an in-flight save completes the in-flight write, cancels the
+      queued save, removes the owned draft, and nothing recreates it; a new draft then saves.
+    - S10: `cancelPending` cancels queued saves without any storage call, while an in-flight
+      save still completes.
+    - S11: a newer save is never overwritten.
+  - **Store contract:** a `load()` requested meanwhile reads after the queued writes. This
+    assertion was added after a mutation check showed the documented contract was otherwise
+    untested.
+- **Ownership and corruption:**
+  - `removeIfOwned` keeps another draftId's draft, removes its own, and reports a missing draft as
+    `removed` without calling `removeItem` (the current contract).
+  - Unreadable drafts are never removed, even an unsupported-version draft with a matching
+    draftId.
+  - `load` returns `invalid` with the exact raw text.
+  - `backupInvalid` copies the exact raw text to `dream-oasis:new-dream-draft:unreadable` without
+    touching the draft slot. Overwriting an existing backup is deliberately not asserted
+    (Phase 3.1).
+- **Failures**, using `controllableStorage.fail`:
+  - A failed save rejects, keeps the previous draft and does not poison the queue: the next save
+    and load work.
+  - A failed read rejects instead of reporting "no draft", in both `load` and `removeIfOwned`.
+    This is additional coverage, not one of the 189.
+  - A failed removal rejects, and a later cleanup succeeds.
+  - These follow the fake's failure-before-mutation model. They do not prove AsyncStorage
+    atomicity or crash durability.
+- **Reconciliation (S12–S14)**, with the real functions only (`createDraftStore`,
+  `createDreamRecord`, `buildDreamInput`, `commitPending`, `findByDraftId`):
+  - A dream is committed, and the draft cleanup then fails.
+  - The stale draft is still readable and is recognised as committed.
+  - A retried save returns the committed dream and list unchanged: no duplicate, no new rarity
+    roll, the original id, card and rarity kept.
+  - Cleanup then removes the stale draft.
+  - **Coverage boundary:** this exercises cooperating domain functions and the injected store. It
+    does not prove that DreamsContext, the Record screen or `useDreamDraft` recover safely on a
+    device.
+- **Asynchronous safety:**
+  - Every async test uses its own storage and store, and has a 5-second bound.
+  - Holds are released in `t.after`, even after a failed assertion.
+  - Expected rejections are consumed immediately with `assert.rejects`, so there are no
+    unhandled rejection events.
+  - `pending() === 0` is asserted only after every started operation has settled.
+  - If a broken store never reaches a held operation, the run cannot hang. Node ends it as soon
+    as the event loop drains, reporting a failure and cancelling the rest of the file; this was
+    checked with a store that never writes. Otherwise the 5-second test timeout applies.
+- **Repeated asynchronous runs (Linux only; not Windows or macOS):**
+  - The storage suite passed 100/100 runs.
+  - The three new suites passed 30/30 runs under the archived coarse (~15.6 ms, Windows-like)
+    timer simulator, and 20/20 runs concurrently.
+  - There were no unhandled rejections or unfinished holds.
+- **Mutation checks**, run on a scratch copy (deleted afterwards; production hashes unchanged):
+  - Each mutant was first loaded to rule out a broken setup, and runs were time-bounded. There
+    were no broken or hanging mutants.
+  - 39 of 40 mutants were detected across `dreamDraft.ts` (16), `dreamCreate.ts` (10) and
+    `draftStore.ts` (14). They include:
+    - wrong default date or mood;
+    - unconfirmed People or Tags lost;
+    - malformed drafts accepted;
+    - Detailed values dropped;
+    - invalid saves allowed;
+    - duplicate dreams, rarity re-rolled and ids reused;
+    - coalescing, queued cancellation and save queueing removed;
+    - another draft or a corrupt draft deleted;
+    - backup content altered or misplaced;
+    - the queue poisoned;
+    - failed saves or removals reported as success;
+    - `cancelPending` doing nothing;
+    - `load` not waiting for queued writes.
+  - **Not detected, equivalent:** D11. In `addEntries`, the helper behind `commitPending`
+    (`src/utils/dreamDraft.ts`), the duplicate check
+    `if (!next.some((x) => x.toLowerCase() === label.toLowerCase())) next.push(label);` was changed
+    to `if (!next.includes(label)) next.push(label);`.
+    - **Why it is equivalent:** the line before canonicalises the label:
+      `label = [...next, ...known].find((x) => x.toLowerCase() === value.toLowerCase()) ?? value`.
+      Because `next` comes first, whenever `next` holds a case-insensitive duplicate, `label` *is*
+      that exact string, so `includes` is true exactly when the case-insensitive check is. When
+      `next` holds no such entry, neither check finds `label`, since `label` and `value` differ
+      only in case.
+    - **Proof:** an exhaustive comparison of the original and the mutant over 52,983 small
+      inputs found no difference.
+    - **The lookup is still tested:** making the lookup case-sensitive (D17), ignoring the
+      known-label list (D18) or both (D19) are each detected by DF13. These were extra
+      confirmation runs, not part of the 40.
+  - **Validity of the results:**
+    - The counts come from the final run only. An earlier run, in which DS5 failed against
+      unmodified code because the test parsed a `getItem` log entry, was discarded and the test
+      corrected.
+    - DS5 passes against unmodified code and detects the `load()`-bypasses-the-queue mutant (S13).
+    - No mutant was broken or hung, and the restored copy passed 38/38 before it was deleted.
+- **Production defects:** none newly found in these modules.
+- **Phase 3.1 follow-ups, still open:**
+  - Storage read failures and the blocked application state.
+  - A Retry for draft loading.
+  - Preserving and recovering unreadable draft data.
+  - The single backup key, which a second unreadable draft would overwrite.
+  - Handling `kept` or failed draft cleanup results.
+  - Permanent-save failure and reconciliation in the real app flow.
+  - Duplicate-id validation.
+  - Real application storage integration.
+  - The invalid stored motif.
 
 **Implementation order and rationale:**
 
