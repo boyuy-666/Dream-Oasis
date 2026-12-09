@@ -748,8 +748,9 @@ After the full migration, the suite is expected to hold roughly 430–460 tests,
   - `findByDraftId` never matches a missing or empty draftId.
 - **Draft store, all deterministic:**
   - Every test uses its own `controllableStorage` and store, and has a 5-second bound.
-  - In-flight writes are forced with `hold` and `await h.reached`; nothing waits on a timer. Holds
-    are released in `t.after`, even if an assertion fails.
+  - In-flight writes are forced with `hold` and `await h.reached`; nothing waits on a timer.
+  - Operations that stay outstanding while assertions run (DS2–DS5) are tracked by a local
+    `scenario()`; cleanup releases holds even if an assertion fails (see Asynchronous safety).
   - Every started operation is awaited, and every test ends with `pending() === 0` and the
     unrelated `dream-oasis:dreams:v1` value unchanged.
   - Each scenario checks outcomes, the storage call log and the final stored values:
@@ -791,9 +792,34 @@ After the full migration, the suite is expected to hold roughly 430–460 tests,
     device.
 - **Asynchronous safety:**
   - Every async test uses its own storage and store, and has a 5-second bound.
-  - Holds are released in `t.after`, even after a failed assertion.
-  - Expected rejections are consumed immediately with `assert.rejects`, so there are no
-    unhandled rejection events.
+  - **Tracked operations (DS2–DS5).** Operations started before they are awaited go through a
+    local `scenario(t, s)` in `tests/storage/draft-store.test.js` (no shared helper).
+    - `track(promise)` attaches a rejection handler at once, so an early failure never becomes an
+      unhandled rejection. It returns the same promise, so the test's own `await` still sees, and
+      fails on, any unexpected rejection.
+    - Its `t.after` cleanup runs even after a failed assertion. It first releases every hold, then
+      waits until every tracked operation has settled.
+    - Cleanup waits at most 2 s. If an operation has not settled by then, cleanup stops waiting,
+      fails the test and writes a diagnostic such as
+      "cleanup: 1 of 3 tracked operations did not settle within 2000 ms". This does not forcibly
+      end the unresolved operation; the test simply stops waiting for it.
+    - The cleanup timer is cleared as soon as the operations settle, so it never keeps the
+      process alive after a normal run.
+  - Operations in the other tests are awaited where they are started. Expected rejections are
+    consumed immediately with `assert.rejects`.
+  - **Failure-path verification (follow-up review, Linux):** a scratch copy injected failing
+    assertions before `h.release()` in DS2, DS3 and DS5, and made DS5's early `load()` reject.
+    - On the committed `23ddb99` version, the DS5 rejection surfaced after the test had ended
+      ("generated asynchronous activity after the test ended").
+    - With `scenario()`, exactly the three injected failures were reported, with no after-test
+      activity, unhandled rejection or unsettled operation; the other 10 tests passed.
+    - An unexpected rejection of a tracked operation still fails its test.
+    - With a store whose removal never settles, cleanup stopped waiting after 2 s and reported
+      the diagnostic above; the run ended after about 2.5 s instead of hanging.
+    - The 40 mutants re-run after the change gave identical results: 39 of 40 detected, with D11
+      the accepted equivalent survivor.
+    - Repeated runs after the change (Linux only): the storage suite passed 50/50 runs, and 20/20
+      runs under the coarse (Windows-like) timer simulator.
   - `pending() === 0` is asserted only after every started operation has settled.
   - If a broken store never reaches a held operation, the run cannot hang. Node ends it as soon
     as the event loop drains, reporting a failure and cancelling the rest of the file; this was

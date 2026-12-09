@@ -4,8 +4,11 @@
 // assertion message starts with its HR identifier. The archived timer-based fake is replaced
 // by tests/helpers/storage.js: interleavings are forced with controllableStorage.hold (an
 // operation is known to be in flight once `reached` resolves), never with sleeps.
-// Every test uses its own storage and store, releases holds in t.after (even when an assertion
-// fails), awaits every operation it starts and ends with no injected failure or hold left over.
+// Every test uses its own storage and store and ends with no injected failure or hold left over.
+// Operations that stay outstanding while a test makes assertions (DS2–DS5) are tracked by
+// scenario(): they get a rejection handler at once, and cleanup releases every hold and then waits,
+// bounded, until they have all settled, even when an assertion failed first. Other operations are
+// awaited where they are started.
 // Boundary: these tests exercise the store and cooperating domain functions. They do not prove
 // that DreamsContext, the Record screen or useDreamDraft recover safely on a device.
 require('../helpers/register');
@@ -25,6 +28,7 @@ const DREAMS_KEY = 'dream-oasis:dreams:v1';
 const DREAMS_VALUE = '[{"id":"unrelated"}]';
 const NOW = new Date(2026, 10, 18, 9);
 const ASYNC = { timeout: 5000 };
+const CLEANUP_MS = 2000;
 const draft = (text, draftId = 'A', over = {}) => D.toDraft({ ...D.blankFields('quick', NOW), text, ...over }, draftId, NOW);
 /** The draft currently stored, parsed, or null. */
 const stored = (s) => { const p = D.parseDraft(s.data.get(DRAFT_KEY) ?? null); return p.kind === 'ok' ? p.draft : null; };
@@ -34,11 +38,46 @@ function world(initial = {}) {
   const s = controllableStorage({ [DREAMS_KEY]: DREAMS_VALUE, ...initial });
   return { s, store: createDraftStore(s) };
 }
-/** Holds the next matching call and releases it after the test, even if an assertion failed. */
-function holdFor(t, s, op) {
-  const h = s.hold(op);
-  t.after(() => h.release());
-  return h;
+/**
+ * Per-test tracking of holds and of operations started before they are awaited.
+ * - `hold(op)`: holds the next matching storage call (released in cleanup at the latest).
+ * - `track(promise)`: attaches a rejection handler at once, so an early failure never becomes an
+ *   unhandled rejection, and returns the same promise, so the test still sees its outcome.
+ * Cleanup (t.after, also after a failed assertion): release every hold first, then wait until every
+ * tracked operation has settled, failing after CLEANUP_MS instead of hanging.
+ */
+function scenario(t, s) {
+  const holds = [];
+  const started = [];
+  let settled = 0;
+  t.after(async () => {
+    for (const h of holds) h.release();
+    let timer;
+    const bound = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`cleanup: ${started.length - settled} of ${started.length} tracked operations did not settle within ${CLEANUP_MS} ms`)), CLEANUP_MS);
+    });
+    try {
+      await Promise.race([Promise.allSettled(started), bound]);
+    } catch (error) {
+      t.diagnostic(error.message); // shown even when the test already failed for another reason
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+  return {
+    hold(op) {
+      const h = s.hold(op);
+      holds.push(h);
+      return h;
+    },
+    track(promise) {
+      started.push(promise);
+      const done = () => { settled += 1; };
+      promise.then(done, done); // handles a rejection at once; the test's own await still rejects
+      return promise;
+    },
+  };
 }
 const assertSettled = (s, id) => {
   assert.equal(s.pending(), 0, `${id} no injected failure or hold left over`);
@@ -56,11 +95,12 @@ describe('Ordering of saves, discards and cancellation', () => {
   });
   test('DS2 saves queued behind an in-flight write also coalesce (HR-DRAFT-38)', ASYNC, async (t) => {
     const { s, store } = world();
-    const h = holdFor(t, s, 'setItem');
-    const first = store.save(draft('first'));
+    const { hold, track } = scenario(t, s);
+    const h = hold('setItem');
+    const first = track(store.save(draft('first')));
     await h.reached; // the first write has started
-    const second = store.save(draft('second'));
-    const third = store.save(draft('third'));
+    const second = track(store.save(draft('second')));
+    const third = track(store.save(draft('third')));
     assert.deepEqual(s.log, [], 'HR-DRAFT-38 nothing completed while the first write is held');
     h.release();
     assert.deepEqual(await Promise.all([first, second, third]), ['saved', 'superseded', 'saved'], 'HR-DRAFT-38 the in-flight write completes; the middle one is skipped');
@@ -70,11 +110,12 @@ describe('Ordering of saves, discards and cancellation', () => {
   });
   test('DS3 discarding during an in-flight save removes the draft, cancels the queued save and nothing recreates it; a new draft then saves (HR-DRAFT-39, 40)', ASYNC, async (t) => {
     const { s, store } = world();
-    const h = holdFor(t, s, 'setItem');
-    const inFlight = store.save(draft('first'));
+    const { hold, track } = scenario(t, s);
+    const h = hold('setItem');
+    const inFlight = track(store.save(draft('first')));
     await h.reached;
-    const queued = store.save(draft('pending'));
-    const discard = store.removeIfOwned('A');
+    const queued = track(store.save(draft('pending')));
+    const discard = track(store.removeIfOwned('A'));
     h.release();
     assert.deepEqual(await Promise.all([inFlight, queued, discard]), ['saved', 'cancelled', 'removed'],
       'HR-DRAFT-39 the in-flight save completes, the queued save is cancelled, the owned draft is removed');
@@ -87,17 +128,18 @@ describe('Ordering of saves, discards and cancellation', () => {
   });
   test('DS4 cancelPending drops queued saves without touching storage; an in-flight save still completes (HR-DRAFT-47)', ASYNC, async (t) => {
     const queuedOnly = world();
-    const p = queuedOnly.store.save(draft('typed'));
+    const p = scenario(t, queuedOnly.s).track(queuedOnly.store.save(draft('typed')));
     queuedOnly.store.cancelPending();
     assert.equal(await p, 'cancelled', 'HR-DRAFT-47 a queued save is cancelled');
     assert.deepEqual(queuedOnly.s.log, [], 'HR-DRAFT-47 no storage call at all (no write, no removal)');
     assertSettled(queuedOnly.s, 'HR-DRAFT-47');
 
     const { s, store } = world();
-    const h = holdFor(t, s, 'setItem');
-    const inFlight = store.save(draft('writing'));
+    const { hold, track } = scenario(t, s);
+    const h = hold('setItem');
+    const inFlight = track(store.save(draft('writing')));
     await h.reached;
-    const queued = store.save(draft('queued'));
+    const queued = track(store.save(draft('queued')));
     store.cancelPending();
     h.release();
     assert.deepEqual(await Promise.all([inFlight, queued]), ['saved', 'cancelled'], 'HR-DRAFT-47 the in-flight save completes; the queued one is dropped');
@@ -107,11 +149,12 @@ describe('Ordering of saves, discards and cancellation', () => {
   });
   test('DS5 a newer save requested during an older in-flight write is never overwritten by it (HR-DRAFT-48)', ASYNC, async (t) => {
     const { s, store } = world();
-    const h = holdFor(t, s, 'setItem');
-    const older = store.save(draft('t', 'A', { moods: ['sad'] }));
+    const { hold, track } = scenario(t, s);
+    const h = hold('setItem');
+    const older = track(store.save(draft('t', 'A', { moods: ['sad'] })));
     await h.reached;
-    const newer = store.save(draft('t, edited', 'A', { moods: ['sad', 'loved'], vividness: 4 }));
-    const loaded = store.load(); // requested while the older write is in flight
+    const newer = track(store.save(draft('t, edited', 'A', { moods: ['sad', 'loved'], vividness: 4 })));
+    const loaded = track(store.load()); // requested while the older write is in flight
     h.release();
     assert.deepEqual(await Promise.all([older, newer]), ['saved', 'saved'], 'HR-DRAFT-48 both writes complete, in request order');
     assert.deepEqual((await loaded).draft.moods, ['sad', 'loved'], 'HR-DRAFT-48 a load requested meanwhile reads after the queued writes (store contract)');
