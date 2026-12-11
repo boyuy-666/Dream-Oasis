@@ -60,8 +60,9 @@ Test output passes through unchanged. The runner adds one line on stderr, for ex
 
 **Platforms.** Node.js 22.10.0 or later is required (verified: 22.10.0 and 22.23.4; strict mode
 and its infrastructure tests need the `test:summary` events that 22.10.0 added, and on older
-versions, such as 22.0.0 and 22.6.0, they fail instead of passing). Future CI should use a
-current Node.js 22 release. The runner uses only built-in modules and finds
+versions, such as 22.0.0 and 22.6.0, they fail instead of passing). The locked Expo and React
+Native packages need 22.13.0 or later anyway; CI uses 22.24.0 (below). The runner uses only
+built-in modules and finds
 the repository from its own location, so it works from any working directory. It starts Node with
 `process.execPath` and explicit arguments: no shell, no glob expansion by the shell, no machine
 paths. Paths with spaces work. The npm scripts are plain `node tools/run-tests.cjs <category>`, so
@@ -138,6 +139,19 @@ problem.
 2. Before asking for commit approval, run `npm run check`, which includes the full suite in
    strict mode.
 3. Report the actual results: test, suite and file counts, and any failure, skip or todo.
+
+### Continuous integration (GitHub Actions)
+
+`.github/workflows/ci.yml` (**Dream Oasis CI**) runs on every branch push, on pull requests into
+`main` and manually. It reuses the commands above rather than repeating them:
+- **Quality check (Linux)** and **(Windows)**: `npm ci --no-audit`, then `npm run check`, with
+  Node.js 22.24.0.
+- **Dependency security audit**: `npm audit --audit-level=high --include=dev` on the committed
+  lockfile; high or critical vulnerabilities fail, moderate and low ones are listed.
+
+Runs are in the repository's **Actions** tab. A failure there is reproduced locally with the same
+command. CI does not replace iOS builds or device testing. Details: `DEVELOPMENT_PLAN.md`,
+Phase 3.0.7.
 
 ### Infrastructure tests (`tests/tools/`)
 

@@ -1,0 +1,99 @@
+# Dream Oasis CI (Phase 3.0.7). Development checks only: no secrets, signing, native iOS/Android
+# builds, releases or deployments.
+# - quality: `npm run check` (typecheck, lint, lint:tests, lint:tools, then the full test suite in
+#   strict mode; see tests/helpers/README.md) on Linux and Windows.
+# - security: `npm audit --audit-level=high` against the committed package-lock.json; fails on
+#   high or critical vulnerabilities, reports moderate and low ones.
+name: Dream Oasis CI
+
+on:
+  push:
+    branches: ['**'] # every branch push; tag pushes do not run
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+  workflow_dispatch: # "Run workflow" button; GitHub shows it once this file is on the default branch
+
+permissions:
+  contents: read
+
+concurrency:
+  # One run per workflow, event and ref: a newer push cancels the older run of the same branch or
+  # pull request (shown as cancelled, never as passed). On main a running run is not cancelled by
+  # this policy, but GitHub keeps at most one pending run per group, so a newer run can replace an
+  # older pending one.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  # Node.js 22 LTS, latest security release when this was set (2026-12-09). Strict mode needs
+  # 22.10.0 or later; the locked Expo and React Native packages need 22.13.0 or later.
+  NODE_VERSION: '22.24.0'
+
+jobs:
+  quality:
+    name: Quality check (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false # always collect both platform results
+      matrix:
+        include:
+          - platform: Linux
+            os: ubuntu-latest
+          - platform: Windows
+            os: windows-latest
+    steps:
+      - name: Check out the event revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm # npm's download cache only, keyed on package-lock.json; never node_modules
+          cache-dependency-path: package-lock.json
+
+      - name: Show environment
+        shell: bash
+        run: |
+          echo "Commit: $(git rev-parse HEAD) (event: $GITHUB_EVENT_NAME, ref: $GITHUB_REF)"
+          node -e "const os = require('node:os'); console.log('OS: ' + os.type() + ' ' + os.release() + ' ' + process.arch)"
+          echo "Node.js: $(node --version)"
+          echo "npm: $(npm --version)"
+
+      - name: Install dependencies (npm ci)
+        run: npm ci --no-audit
+
+      - name: Quality check (npm run check)
+        run: npm run check
+
+  security:
+    name: Dependency security audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the event revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Show environment
+        shell: bash
+        run: |
+          echo "Commit: $(git rev-parse HEAD) (event: $GITHUB_EVENT_NAME, ref: $GITHUB_REF)"
+          echo "Node.js: $(node --version)"
+          echo "npm: $(npm --version)"
+
+      # Audits the committed lockfile (no install needed), development dependencies included.
+      # Exit status: non-zero for a high or critical vulnerability, and when the audit service or
+      # the lockfile cannot be read. Moderate and low findings are listed but do not fail.
+      - name: npm audit (fails on high or critical)
+        run: npm audit --audit-level=high --include=dev

@@ -469,7 +469,7 @@ which refuses missing or empty test selections.
 - Direct ESLint coverage of `tools/`: `expo lint` does not lint the `.cjs` runner, and TypeScript
   does not check it.
 
-**Phase 3.0.6 — Unified Quality Check (owner-approved; Windows and macOS validation pending):**
+**Phase 3.0.6 — Unified Quality Check (complete: commit `3cb011c`; owner Windows validation passed):**
 - `npm run check` runs typecheck, lint, `lint:tests`, `lint:tools`, then the full suite in strict
   mode. It stops at the first failure.
 - Strict mode (`node tools/run-tests.cjs --strict`) validates Node's structured events, collected
@@ -484,6 +484,61 @@ which refuses missing or empty test selections.
   symbolic link on Linux and macOS; on Windows without the symbolic-link privilege, a
   documented fallback runs instead (never a skip).
 - Still open: a reviewed test-inventory baseline for detecting removed tests (not automatic).
+
+**Phase 3.0.7 — GitHub Actions CI (owner-approved; hosted CI acceptance pending):**
+- Workflow `.github/workflows/ci.yml`, named **Dream Oasis CI**. Development checks only: no
+  secrets, signing, native iOS/Android builds, releases or deployments.
+- Triggers: a push to any branch (tag pushes do not run), pull requests into `main` (opened,
+  synchronize, reopened; `pull_request` only, never `pull_request_target`) and manual
+  `workflow_dispatch`. GitHub shows the **Run workflow** button only once the workflow file is on
+  the default branch (`main`); until then, runs start from pushes. A branch with an open pull
+  request runs twice on purpose: the push run checks the branch head, the pull request run checks
+  the merge result.
+- Jobs:
+  - **Quality check (Linux)** and **Quality check (Windows)**: `ubuntu-latest` and
+    `windows-latest`, `fail-fast: false` so both results are always collected. Each checks out the
+    event revision, sets up Node.js, prints the commit, OS, Node.js and npm versions, runs
+    `npm ci --no-audit` (the committed lockfile, install scripts kept; a lockfile that does not
+    match `package.json` fails), then `npm run check`. The workflow does not repeat the check's
+    steps or parse test output: the strict quality gate decides. 30-minute timeout.
+  - **Dependency security audit** (Linux, independent of the quality jobs: their failure does not
+    stop it): `npm audit --audit-level=high --include=dev` on the committed lockfile, without an
+    install. Fails on high or critical vulnerabilities and when the audit service or the lockfile
+    cannot be read; moderate and low findings are listed without failing. No allowlist, no
+    `npm audit fix`. 10-minute timeout. A passing audit job means no high or critical finding,
+    not zero vulnerabilities.
+- Recorded for Phase 3.0.9 (Dependency Security Review), not fixed here: the local audit of
+  2026-12-11 reports 6 moderate, 0 high, 0 critical vulnerabilities: `minimatch` (moderate,
+  GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4; via `@expo/fingerprint` → `expo`, as documented
+  before) and, newly reported, `css-what` (moderate, GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942,
+  GHSA-9j36-46c5-8qff; via `css-select` → `react-native-svg`). npm offers only breaking `--force`
+  fixes for both. `npm ci` also warns that `eslint@9.39.5` is no longer supported.
+- Node.js **22.24.0** in all jobs: the Node.js 22 LTS security release of 2026-12-09, which
+  supersedes the locally validated 22.23.4 (22.23.5 and 22.24.0 are security releases). Strict
+  mode needs 22.10.0 or later; the locked Expo and React Native packages need 22.13.0 or later.
+  Bundled npm 10.9.9. Revisit when a new Node.js 22 security release appears.
+- Actions pinned to full commit SHAs: `actions/checkout` v7.0.1
+  (`3d3c42e5aac5ba805825da76410c181273ba90b1`) and `actions/setup-node` v7.2.0
+  (`8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce`).
+- Permissions: `contents: read` only; checkout does not keep credentials. Concurrency: one run per
+  workflow, event and ref; a newer push cancels the older run of the same branch or pull request
+  (shown as cancelled, never as passed). On `main` a running run is not cancelled by this
+  policy, but GitHub keeps at most one pending run per group, so a newer run can replace an older
+  pending one.
+- Caching: only npm's download cache, through `actions/setup-node` (`cache: npm`, keyed on
+  `package-lock.json`). `node_modules`, test results and temporary files are never cached, and
+  `npm ci` always runs.
+- Finding runs: the repository's **Actions** tab › **Dream Oasis CI**, filtered by branch; each run
+  shows its commit SHA. To investigate a failure, open the failed job and the first failed step:
+  `npm ci` (lockfile or registry), `npm run check` (npm's `Lifecycle script … failed` line names
+  the failing check; strict-mode problems appear as `[run-tests] strict check failed: …`), or
+  `npm audit` (the vulnerable package and advisory). Reproduce locally with the same command.
+- CI is not device validation: it runs the TypeScript, lint and Node.js test checks only. iOS
+  builds (`npx expo run:ios --device` on the Mac), the development build on the iPhone, the
+  Whisper model download and on-device transcription are still verified manually.
+- Next planned implementation phase: 3.0.7a, Unified Test Control Center (requirements below,
+  unchanged). It starts only after a successful hosted CI run, an independent workflow review and
+  owner approval.
 
 **Phase 3.0.7a — Unified Test Control Center (approved; planning requirements only).**
 
