@@ -21,17 +21,26 @@ discovers the test files, refuses an empty selection, then runs Node's built-in 
 **Discovery**
 - A category runs the `*.test.js` files directly in its directory, not in subdirectories.
 - `all` walks `tests/` recursively, so a new directory is picked up without any change. It skips
-  hidden directories, `node_modules` and symbolic links.
-- Files run in sorted order. Every test file belongs to exactly one category, by its directory:
-  the five category commands together run the same files as `npm test`, each once.
+  hidden directories and `node_modules`.
+- Files run in sorted order.
+- **Symbolic links.** `tests/` itself and a directly selected category directory must be real
+  directories: a symbolic link there is refused with an error, and on Windows Node reports a
+  directory junction as a link too. Nested symbolic links, to files or directories, are skipped,
+  so discovery never leaves the repository's own test directories.
+- **Categories cover the current suite.** Today the five registered category commands together
+  run exactly the 22 files that `npm test` runs, each file once. A new directory that is not yet
+  a registered category is run by `npm test` straight away, but no category command runs it
+  until it is registered (see Adding a test).
 - Support files that are not `*.test.js` (helpers, `tests/fixtures/`) are never run. Nor are the
   archived scripts in `docs/historical-regression/`, which lie outside `tests/`.
 
 **Empty-test protection.** The runner fails, rather than reporting a pass, when:
-- `tests/` or the requested category directory does not exist, or is not a directory;
+- `tests/` or the requested category directory does not exist, is not a directory, or is a
+  symbolic link;
 - the category, or the whole suite, has no `*.test.js` file;
-- for `all`, any registered category (voice, i18n, dreams, storage, helpers) has no test file,
-  so a missing category cannot hide behind the others' passing tests;
+- for `all`, any registered category directory (voice, i18n, dreams, storage, helpers) is
+  missing, is a symbolic link, or has no test file, so a missing category cannot hide behind the
+  others' passing tests;
 - the category is unknown, or the arguments are wrong.
 
 (Plain `node --test "<glob>"` exits 0 with `tests 0` when the glob matches nothing; that is why

@@ -12,6 +12,8 @@
  * - `all`: every `*.test.js` under tests/, recursively (new directories are picked up
  *   automatically). Every registered category must also contain at least one test file.
  * - a category: the `*.test.js` files directly in tests/<category>/.
+ * - Symbolic links: tests/ and a selected category directory must be real directories (a link is
+ *   refused); nested links, to files or directories, are skipped.
  * - Exit codes: 0 all tests passed · non-zero any test failed · 2 usage or discovery error
  *   (unknown category, missing or empty directory) · 1 the test process could not start or
  *   ended abnormally.
@@ -43,17 +45,27 @@ class UsageError extends Error {}
 
 const toPosix = (p) => p.split(path.sep).join('/');
 
-/** Repository-relative POSIX paths of the test files in `dir` (relative to the root), sorted. */
-function findTests(dir, { recursive }) {
-  const absolute = path.join(ROOT, dir);
+/**
+ * Requires `dir` (relative to the root) to be a real directory, not a symbolic link, so discovery
+ * never leaves the repository's own test directories. lstat does not follow links (on Windows,
+ * Node also reports directory junctions as symbolic links).
+ */
+function assertRealDirectory(dir) {
   let stat;
   try {
-    stat = fs.statSync(absolute);
+    stat = fs.lstatSync(path.join(ROOT, dir));
   } catch (error) {
     if (error.code === 'ENOENT') throw new UsageError(`test directory not found: ${toPosix(dir)}/`);
     throw error;
   }
+  if (stat.isSymbolicLink()) throw new UsageError(`test directory must not be a symbolic link: ${toPosix(dir)}`);
   if (!stat.isDirectory()) throw new UsageError(`not a directory: ${toPosix(dir)}`);
+}
+
+/** Repository-relative POSIX paths of the test files in `dir` (relative to the root), sorted. */
+function findTests(dir, { recursive }) {
+  assertRealDirectory(TESTS_DIR); // checked first: a linked tests/ would otherwise be followed below
+  if (dir !== TESTS_DIR) assertRealDirectory(dir);
   const found = [];
   const walk = (relDir) => {
     // withFileTypes: symbolic links are neither followed nor treated as files.
@@ -76,6 +88,7 @@ function selectFiles(category) {
     const files = findTests(TESTS_DIR, { recursive: true });
     if (!files.length) throw new UsageError(`no *.test.js files found under ${TESTS_DIR}/`);
     for (const [name, dir] of Object.entries(CATEGORIES)) {
+      assertRealDirectory(path.join(TESTS_DIR, dir)); // a linked or missing category is named as such
       const prefix = `${TESTS_DIR}/${dir}/`;
       if (!files.some((f) => f.startsWith(prefix) && !f.slice(prefix.length).includes('/'))) {
         throw new UsageError(`registered category "${name}" has no test files (${prefix}*.test.js)`);
