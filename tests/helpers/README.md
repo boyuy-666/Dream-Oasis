@@ -17,6 +17,7 @@ discovers the test files, refuses an empty selection, then runs Node's built-in 
 | `npm run test:dreams` | `dreams` | `tests/dreams/*.test.js` | the dream domain: dates and calendar, moods, edit, delete, draft model, creation, card generation and rarity |
 | `npm run test:storage` | `storage` | `tests/storage/*.test.js` | storage with injected key-value storage: the ordered draft store and reconciliation |
 | `npm run test:helpers` | `helpers` | `tests/helpers/*.test.js` | the shared test helpers and fixtures themselves |
+| `npm run test:tools` | `tools` | `tests/tools/*.test.js` | development infrastructure: regression tests for the test runner and strict result validation |
 
 **Discovery**
 - A category runs the `*.test.js` files directly in its directory, not in subdirectories.
@@ -27,8 +28,8 @@ discovers the test files, refuses an empty selection, then runs Node's built-in 
   directories: a symbolic link there is refused with an error, and on Windows Node reports a
   directory junction as a link too. Nested symbolic links, to files or directories, are skipped,
   so discovery never leaves the repository's own test directories.
-- **Categories cover the current suite.** Today the five registered category commands together
-  run exactly the 22 files that `npm test` runs, each file once. A new directory that is not yet
+- **Categories cover the current suite.** Today the six registered category commands together
+  run exactly the 23 files that `npm test` runs, each file once. A new directory that is not yet
   a registered category is run by `npm test` straight away, but no category command runs it
   until it is registered (see Adding a test).
 - Support files that are not `*.test.js` (helpers, `tests/fixtures/`) are never run. Nor are the
@@ -38,7 +39,7 @@ discovers the test files, refuses an empty selection, then runs Node's built-in 
 - `tests/` or the requested category directory does not exist, is not a directory, or is a
   symbolic link;
 - the category, or the whole suite, has no `*.test.js` file;
-- for `all`, any registered category directory (voice, i18n, dreams, storage, helpers) is
+- for `all`, any registered category directory (voice, i18n, dreams, storage, helpers, tools) is
   missing, is a symbolic link, or has no test file, so a missing category cannot hide behind the
   others' passing tests;
 - the category is unknown, or the arguments are wrong.
@@ -57,7 +58,10 @@ the runner exists.)
 Test output passes through unchanged. The runner adds one line on stderr, for example
 `[run-tests] dreams: 7 test files`, and an `[run-tests] error: …` line when it refuses to run.
 
-**Platforms.** Node.js 22 or later is required. The runner uses only built-in modules and finds
+**Platforms.** Node.js 22.10.0 or later is required (verified: 22.10.0 and 22.23.4; strict mode
+and its infrastructure tests need the `test:summary` events that 22.10.0 added, and on older
+versions, such as 22.0.0 and 22.6.0, they fail instead of passing). Future CI should use a
+current Node.js 22 release. The runner uses only built-in modules and finds
 the repository from its own location, so it works from any working directory. It starts Node with
 `process.execPath` and explicit arguments: no shell, no glob expansion by the shell, no machine
 paths. Paths with spaces work. The npm scripts are plain `node tools/run-tests.cjs <category>`, so
@@ -67,22 +71,111 @@ they behave the same in Windows `cmd`, PowerShell, macOS and Linux.
 - The runner guarantees that files were selected, not that every expected test still exists.
   - A selected `*.test.js` file that defines no tests is reported by Node as one passing "test"
     (the file itself).
-  - A file whose tests are all skipped passes with a `skipped` count.
+  - A file whose tests are all skipped passes with a `skipped` count. A skipped suite
+    (`describe.skip`) and the tests inside it are not counted at all.
   - Removing individual tests is not detected. Check the reported `tests`, `skipped` and `todo`
     counts; a reviewed inventory or baseline check is separate, later work.
 - Test file names must not contain glob characters (`* ? [ ] { } ( ) !`). Node reads its
   arguments as patterns, so the runner refuses such a name with an error.
-- All selected files go on one command line. That is fine for today's 22 files; a very large
+- All selected files go on one command line. That is fine for today's 23 files; a very large
   suite on Windows could approach the command-line length limit.
+- `npm test` and the category commands accept skipped and todo tests and files without tests
+  (reported in the counts). `npm run check` refuses them (below).
+
+## Quality check: `npm run check`
+
+One command for everything a change must pass before commit approval. It runs these steps in
+order and stops at the first failure (fail-fast). Later steps are then not run, and npm's
+`Lifecycle script … failed` line names the failing step:
+
+1. `npm run typecheck`: TypeScript (`tsc --noEmit`).
+2. `npm run lint`: application lint (`expo lint`).
+3. `npm run lint:tests`: `eslint tests --max-warnings 0`.
+4. `npm run lint:tools`: `eslint tools --max-warnings 0`, which also catches syntax errors in the
+   tool scripts. `expo lint` does not lint the `.cjs` tools; this step does.
+5. `node tools/run-tests.cjs --strict all`: the full suite in strict mode.
+
+It exits 0 only if every step passes. It uses the installed tools only, with no downloads, and
+needs no network, signing, model download or device. Every step can still be run on its own.
+
+**Strict mode** (`--strict`, any category). The normal test output is kept: spec on a terminal,
+otherwise tap. In addition, a small reporter, `tools/strict-reporter.cjs`, collects Node's
+structured events into a results file in a new temporary directory created for that run only,
+which the runner validates and deletes afterwards, also when the run fails. A file from an
+earlier run can therefore never count for the current one. The collected events are Node's
+`test:summary` events (one per test file that ran tests, one overall) and the suite events that
+mark a skipped or todo suite: Node counts neither a skipped suite nor the tests inside it in any
+summary. Strict mode fails, exit 1 with a `[run-tests] strict check failed: …` line per
+problem, when:
+- any test failed, was cancelled (a timeout, or cut short by its parent) or was skipped or todo,
+  or a suite was skipped or todo;
+- no test passed;
+- a selected test file produced no summary of its own (it registered no tests, or it crashed),
+  more than one, a summary that reports zero tests, or one that reports a failure;
+- there is a summary for a file that was not selected;
+- a summary is invalid: counts that are not non-negative integers, a `tests` count that is not
+  the sum of passed, failed, cancelled, skipped and todo, or a missing success flag;
+- there is not exactly one overall summary, it reports a failure, or its counts differ from the
+  sum of the per-file counts (a crashed file, or a failure outside a file's own tests, such as an
+  error after its tests finished);
+- the results file is missing, unreadable or of another format version. This fails safe on a
+  Node.js version without `test:summary` events (before 22.10.0).
+
+A non-zero status of the test process always wins: it is returned as is, even when the structured
+results look clean (then the line says `the Node test runner exited with status N`). File paths
+are compared as absolute paths, case-insensitively on Windows only. No human-readable output is
+parsed, and no test count is hard-coded: strict mode does not prove that every earlier test still
+exists.
+
+**Exit codes of `npm run check`.** 0: everything passed. Non-zero: the first failing step's code,
+for example 2 from `tsc` or a discovery error, or 1 from ESLint, a failing test or a strict
+problem.
 
 ### Recommended workflow
 
 1. While developing, run the category command for the area you are changing (for example
    `npm run test:dreams`).
-2. Before asking for commit approval, run the full suite: `npm test`.
-3. Run `npm run typecheck` and `npm run lint` (and `npx eslint tests --max-warnings 0` for
-   test changes).
-4. Report the actual results: test and suite counts, and any failure, skip or todo.
+2. Before asking for commit approval, run `npm run check`, which includes the full suite in
+   strict mode.
+3. Report the actual results: test, suite and file counts, and any failure, skip or todo.
+
+### Infrastructure tests (`tests/tools/`)
+
+`tests/tools/run-tests.test.js` protects the runner and strict mode.
+- **Isolation.** Each scenario builds its own scratch repository in the OS temp directory, whose
+  path contains spaces. It holds copies of `tools/run-tests.cjs` and `tools/strict-reporter.cjs`
+  plus a few fictional test files. It never touches the real `tests/` and never runs the real
+  suite or itself.
+- **Cleanup.** Scratch directories, including links and junctions, are removed after each test
+  even when an assertion fails.
+- **Runner processes.** Each is started with `process.execPath`, a 60-second timeout, and
+  without the inherited `NODE_TEST_CONTEXT`.
+- **No skips.** No infrastructure test is ever skipped, so strict mode stays strict everywhere.
+- **Speed.** The suite takes about 3 seconds.
+
+**Platform notes**
+- Directory links are created as junctions on Windows, so no elevated rights are needed. RT6 and
+  RT7 verify real junctions there: a linked `tests/` or category directory is refused, by its
+  category and by `all`, and a nested junction is not followed.
+- File symbolic links (RT8) are a separate case, and junction results say nothing about them.
+  - **Linux and macOS:** RT8 always creates a real file symbolic link and checks that discovery
+    leaves it out and that the linked external test does not run. If the link cannot be created,
+    RT8 fails.
+  - **Windows:** RT8 tries the real link first. Creating one needs the symbolic-link privilege
+    (Developer Mode, or an elevated terminal). Only if Windows refuses with `EPERM` does RT8 use
+    its fallback: the real discovery code reads a directory listing that also contains a
+    simulated symbolic-link entry named `*.test.js`, which must be left out while an ordinary
+    test file next to it is kept. Any other error still fails RT8. The test's diagnostics say
+    which way it ran: `native file symbolic link verification: executed and passed`, or
+    `native file symbolic link verification: UNAVAILABLE, not tested` followed by
+    `fallback discovery verification … executed and passed`. A fallback run is not a native test.
+  - RT19 runs the fallback check on every platform; RT20 checks that only a Windows `EPERM`
+    selects it; RT21 checks that broken link handling in discovery fails both checks.
+  - **Optional native check on Windows:** in a terminal opened as administrator, or with Developer
+    Mode enabled (Windows 11: Settings › System › For developers), run
+    `node --test --test-name-pattern RT8 tests/tools/run-tests.test.js` and confirm the
+    diagnostic line `native file symbolic link verification: executed and passed`. The normal
+    `npm run check` does not need it.
 
 ## Adding a test
 
@@ -93,6 +186,7 @@ they behave the same in Windows `cmd`, PowerShell, macOS and Linux.
    - To make it a category of its own:
      1. Add it to `CATEGORIES` in `tools/run-tests.cjs` (`name: 'directory'`).
      2. Add `"test:<name>": "node tools/run-tests.cjs <name>"` to `package.json`.
+     3. Update the category list in RT1 of `tests/tools/run-tests.test.js`.
 
      A registered category must keep at least one test file, or `npm test` fails.
    - Never name a support file `*.test.js`, and don't use glob characters in test file names.

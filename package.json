@@ -43,12 +43,16 @@
     "tunnel": "expo start --tunnel",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint",
+    "lint:tests": "eslint tests --max-warnings 0",
+    "lint:tools": "eslint tools --max-warnings 0",
+    "check": "npm run typecheck && npm run lint && npm run lint:tests && npm run lint:tools && node tools/run-tests.cjs --strict all",
     "test": "node tools/run-tests.cjs all",
     "test:voice": "node tools/run-tests.cjs voice",
     "test:i18n": "node tools/run-tests.cjs i18n",
     "test:dreams": "node tools/run-tests.cjs dreams",
     "test:storage": "node tools/run-tests.cjs storage",
     "test:helpers": "node tools/run-tests.cjs helpers",
+    "test:tools": "node tools/run-tests.cjs tools",
     "doctor": "expo-doctor"
   },
   "private": true

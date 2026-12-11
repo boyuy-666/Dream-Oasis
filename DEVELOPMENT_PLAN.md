@@ -461,13 +461,29 @@ Separate from the roadmap's “Phase 3 — Dream Cards & AI” below. Starts onl
 Phase 3.0.5 delivered the six unified test commands on a shared runner, `tools/run-tests.cjs`,
 which refuses missing or empty test selections.
 
-**Follow-up candidates for the Phase 3.0.6 design (planning only):**
+**Follow-up candidates for the Phase 3.0.6 design (from 3.0.5):**
 - Permanent regression tests for the shared runner.
 - Reliable test-result and inventory validation. The runner guarantees that files were
   selected, not that every expected test still exists.
 - Explicit handling of skipped, cancelled and todo tests in the quality check.
 - Direct ESLint coverage of `tools/`: `expo lint` does not lint the `.cjs` runner, and TypeScript
   does not check it.
+
+**Phase 3.0.6 — Unified Quality Check (owner-approved; Windows and macOS validation pending):**
+- `npm run check` runs typecheck, lint, `lint:tests`, `lint:tools`, then the full suite in strict
+  mode. It stops at the first failure.
+- Strict mode (`node tools/run-tests.cjs --strict`) validates Node's structured events, collected
+  by `tools/strict-reporter.cjs` into a per-run temporary file. It refuses failed, cancelled,
+  skipped and todo tests, skipped and todo suites, any selected file without exactly one
+  successful summary of its own, summaries for unselected files, and inconsistent counts. Missing
+  or invalid result data is a failure, and a non-zero test process status always wins.
+- Requires Node.js 22.10.0 or later (first release with `test:summary`; verified on 22.10.0 and
+  22.23.4; 22.0.0 and 22.6.0 fail safe).
+- New `tools` test category: `tests/tools/run-tests.test.js` holds 25 runner and strict-mode
+  regression tests in scratch repositories. Linked test files are verified with a real file
+  symbolic link on Linux and macOS; on Windows without the symbolic-link privilege, a
+  documented fallback runs instead (never a skip).
+- Still open: a reviewed test-inventory baseline for detecting removed tests (not automatic).
 
 **Phase 3.0.7a — Unified Test Control Center (approved; planning requirements only).**
 
