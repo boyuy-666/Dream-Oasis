@@ -442,6 +442,75 @@ Separate from the roadmap's “Phase 3 — Dream Cards & AI” below. Starts onl
 - D. Legacy cleanup: remove the obsolete voice-language preference logic (keep shared storage
   interfaces); audit unused engine fields and other obsolete code; keep production regression tests.
 
+**Phase 3.0 — Testing Infrastructure roadmap (owner-approved revision, Dec 2026)**
+
+| Phase | Description |
+|---|---|
+| 3.0.1 | Baseline Audit |
+| 3.0.2 | Test Directory Organization |
+| 3.0.2a | Dependency Security Hotfix |
+| 3.0.3 | Shared Testing Utilities |
+| 3.0.4 | Historical Regression Recovery |
+| 3.0.5 | Unified Test Commands |
+| 3.0.6 | Unified Quality Check |
+| 3.0.7 | GitHub Actions CI |
+| 3.0.7a | Unified Test Control Center |
+| 3.0.8 | Final Infrastructure Validation |
+| 3.0.9 | Dependency Security Review |
+
+Phase 3.0.5 delivered the six unified test commands on a shared runner, `tools/run-tests.cjs`,
+which refuses missing or empty test selections.
+
+**Follow-up candidates for the Phase 3.0.6 design (planning only):**
+- Permanent regression tests for the shared runner.
+- Reliable test-result and inventory validation. The runner guarantees that files were
+  selected, not that every expected test still exists.
+- Explicit handling of skipped, cancelled and todo tests in the quality check.
+- Direct ESLint coverage of `tools/`: `expo lint` does not lint the `.cjs` runner, and TypeScript
+  does not check it.
+
+**Phase 3.0.7a — Unified Test Control Center (approved; planning requirements only).**
+
+Approach: a local web dashboard for Windows and macOS. It comes after 3.0.7 (GitHub Actions CI)
+and before 3.0.8 (Final Infrastructure Validation). The detailed design and implementation are
+reviewed separately when the phase begins; nothing is built before then.
+
+Functional capabilities:
+- Run the complete suite, selected test categories or individual tests; retry failed tests.
+- Run the unified quality check.
+- Show live logs, plus test counts, suite counts, durations and results.
+- Search by test name or historical HR identifier.
+- Repeat selected tests for stability verification.
+- Stop running test processes safely.
+- Show the Git branch, commit and working-tree status.
+- Keep a local execution history and export reports.
+
+Individual-test runs, failed-test retries and HR searches must be designed around what the
+existing Node.js test runner actually supports. No unsupported runner behaviour is promised.
+
+Proposed architecture, subject to review: `tools/test-center/` (`server.js`, `runner.js`,
+`registry.js`, `public/`, `README.md`), launched with `npm run test:center`.
+
+Technical requirements:
+- Reuse the unified npm test commands, the Node.js test runner and the future `npm run check`.
+- Independent CLI and GitHub Actions execution stays possible.
+- Prefer built-in Node.js modules and plain HTML/CSS/JavaScript; no additional dependencies
+  unless justified and approved.
+- Windows and macOS support.
+- Independent of the production application, and verified to be excluded from the app bundle.
+
+Security requirements:
+- Bind to loopback interfaces only: never exposed to the local network or the internet.
+- Run only registered, validated commands. Never accept arbitrary shell commands from the
+  browser.
+- Validate request parameters and test selections, avoid command injection, and protect the
+  execution endpoints against unauthorized cross-origin requests.
+- Cancel and clean up child processes safely on both platforms, and prevent unintended
+  concurrent runs.
+- Never expose environment secrets or real user dream data in logs or reports.
+- Keep execution history, logs and reports out of Git. No automatic uploads, commits or pushes.
+- No cloud deployment or external services.
+
 Later: long recordings (towards 10 minutes) · unconfirmed transcript recovery · performance testing.
 
 ## Phase 3 — Dream Cards & AI

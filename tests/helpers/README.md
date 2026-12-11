@@ -5,20 +5,88 @@ end in `.test.js` are tests of the helpers themselves; everything else is suppor
 
 ## Running tests
 
-```bash
-npm test             # every tests/**/*.test.js (discovered automatically)
-npm run test:voice   # tests/voice/*.test.js
-npm run test:i18n    # tests/i18n/*.test.js
-```
+Every test command goes through one shared runner, `tools/run-tests.cjs <category>`. The runner
+discovers the test files, refuses an empty selection, then runs Node's built-in test runner
+(`node --test`) on exactly those files.
 
-Node.js 22 or later (the quoted glob is expanded by Node's test runner, so the same commands work
-in Windows `cmd`/PowerShell and macOS/Linux shells).
+| Command | Runner category | Runs | What it covers |
+|---|---|---|---|
+| `npm test` | `all` | every `*.test.js` under `tests/`, recursively | the full suite: all categories, plus any new directory |
+| `npm run test:voice` | `voice` | `tests/voice/*.test.js` | voice: model management, recording, transcription, the voice flow and its UI, dictation, script conversion |
+| `npm run test:i18n` | `i18n` | `tests/i18n/*.test.js` | localization: message catalogues, domain labels, locale-aware dates, CJK typography, card layout |
+| `npm run test:dreams` | `dreams` | `tests/dreams/*.test.js` | the dream domain: dates and calendar, moods, edit, delete, draft model, creation, card generation and rarity |
+| `npm run test:storage` | `storage` | `tests/storage/*.test.js` | storage with injected key-value storage: the ordered draft store and reconciliation |
+| `npm run test:helpers` | `helpers` | `tests/helpers/*.test.js` | the shared test helpers and fixtures themselves |
+
+**Discovery**
+- A category runs the `*.test.js` files directly in its directory, not in subdirectories.
+- `all` walks `tests/` recursively, so a new directory is picked up without any change. It skips
+  hidden directories, `node_modules` and symbolic links.
+- Files run in sorted order. Every test file belongs to exactly one category, by its directory:
+  the five category commands together run the same files as `npm test`, each once.
+- Support files that are not `*.test.js` (helpers, `tests/fixtures/`) are never run. Nor are the
+  archived scripts in `docs/historical-regression/`, which lie outside `tests/`.
+
+**Empty-test protection.** The runner fails, rather than reporting a pass, when:
+- `tests/` or the requested category directory does not exist, or is not a directory;
+- the category, or the whole suite, has no `*.test.js` file;
+- for `all`, any registered category (voice, i18n, dreams, storage, helpers) has no test file,
+  so a missing category cannot hide behind the others' passing tests;
+- the category is unknown, or the arguments are wrong.
+
+(Plain `node --test "<glob>"` exits 0 with `tests 0` when the glob matches nothing; that is why
+the runner exists.)
+
+**Exit codes**
+
+| Code | Meaning |
+|---|---|
+| `0` | every selected test passed |
+| `1` (or Node's own non-zero code) | a test failed or a test file crashed; also used when the test runner could not be started, ended without a status, or was killed by a signal |
+| `2` | usage or discovery error (the cases listed under empty-test protection); nothing was run |
+
+Test output passes through unchanged. The runner adds one line on stderr, for example
+`[run-tests] dreams: 7 test files`, and an `[run-tests] error: …` line when it refuses to run.
+
+**Platforms.** Node.js 22 or later is required. The runner uses only built-in modules and finds
+the repository from its own location, so it works from any working directory. It starts Node with
+`process.execPath` and explicit arguments: no shell, no glob expansion by the shell, no machine
+paths. Paths with spaces work. The npm scripts are plain `node tools/run-tests.cjs <category>`, so
+they behave the same in Windows `cmd`, PowerShell, macOS and Linux.
+
+**Limitations**
+- The runner guarantees that files were selected, not that every expected test still exists.
+  - A selected `*.test.js` file that defines no tests is reported by Node as one passing "test"
+    (the file itself).
+  - A file whose tests are all skipped passes with a `skipped` count.
+  - Removing individual tests is not detected. Check the reported `tests`, `skipped` and `todo`
+    counts; a reviewed inventory or baseline check is separate, later work.
+- Test file names must not contain glob characters (`* ? [ ] { } ( ) !`). Node reads its
+  arguments as patterns, so the runner refuses such a name with an error.
+- All selected files go on one command line. That is fine for today's 22 files; a very large
+  suite on Windows could approach the command-line length limit.
+
+### Recommended workflow
+
+1. While developing, run the category command for the area you are changing (for example
+   `npm run test:dreams`).
+2. Before asking for commit approval, run the full suite: `npm test`.
+3. Run `npm run typecheck` and `npm run lint` (and `npx eslint tests --max-warnings 0` for
+   test changes).
+4. Report the actual results: test and suite counts, and any failure, skip or todo.
 
 ## Adding a test
 
-1. Put it in the directory for its subject (`tests/voice/`, `tests/i18n/`, …) and name it
-   `<subject>.test.js`; `npm test` finds it without any `package.json` change. Create a new
-   directory only when it has tests, and add a `test:<dir>` script only if it is useful.
+1. Put it in the directory for its subject (`tests/voice/`, `tests/dreams/`, …) and name it
+   `<subject>.test.js`. `npm test` and that directory's category command find it without any
+   `package.json` change.
+   - Create a new directory only when it has tests. `npm test` picks it up immediately.
+   - To make it a category of its own:
+     1. Add it to `CATEGORIES` in `tools/run-tests.cjs` (`name: 'directory'`).
+     2. Add `"test:<name>": "node tools/run-tests.cjs <name>"` to `package.json`.
+
+     A registered category must keep at least one test file, or `npm test` fails.
+   - Never name a support file `*.test.js`, and don't use glob characters in test file names.
 2. If it loads application code, start with `require('../helpers/register');` (before any `@/…`
    import).
 3. Use the helpers below instead of copying them. Keep tests isolated (no shared mutable state
