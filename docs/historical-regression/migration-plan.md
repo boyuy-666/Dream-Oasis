@@ -709,7 +709,7 @@ After the full migration, the suite is expected to hold roughly 430–460 tests,
   - The invalid-motif defect (3.0.4.4) also stays deferred to Phase 3.1. The Dream Classification
     System remains a planning note only.
 
-**3.0.4.6 Draft Storage & Recovery: implemented and validated, awaiting owner approval to commit.**
+**3.0.4.6 Draft Storage & Recovery: committed (`23ddb99`, async cleanup follow-up `6777144`), reviewed and validated on Windows by the owner.**
 
 - **Migrated checks:** all 50 checks assigned to this subphase: HR-DRAFT-01, 03…05, 07…51 and
   HR-DEDIT-10. That is 44 MIGRATE plus 6 REFACTOR: HR-DRAFT-38, 39, 40, 47 and 48 (timer-based
@@ -879,6 +879,82 @@ After the full migration, the suite is expected to hold roughly 430–460 tests,
   - Duplicate-id validation.
   - Real application storage integration.
   - The invalid stored motif.
+
+**3.0.4.7 Card Generation & Rarity: implemented and validated, awaiting owner approval to commit.**
+
+- **Migrated checks:** all 21 checks assigned to this subphase: HR-RAR-01…18, HR-EDIT-21 and
+  HR-MOODS-43/44. That is 16 MIGRATE plus 5 REFACTOR (HR-RAR-12…16, the random originals). No
+  classification changed, and the totals are still 161 / 21 / 5 / 2 = 189.
+  - HR-RAR-19 stays ALREADY_COVERED by i18n PR1, PR4 and LZ3. The archived tautological JSON
+    round-trip is not migrated.
+  - **All 182 MIGRATE and REFACTOR checks now have an active test mapping.** The final
+    reconciliation of all 189 rows belongs to 3.0.4.8.
+- **New tests:** `tests/dreams/card-generation.test.js`, 7 tests (CG1–CG7) in 2 suites. They call
+  the real `RARITY_ODDS`, `rollRarity` and `generateCard`. Expected values are written out; no
+  count or boundary is derived from `RARITY_ODDS`.
+  - **CG1, the canonical table test:** HR-RAR-01/02, HR-EDIT-21 and HR-MOODS-44 in one place. It
+    checks the exact ordered table (common 50, rare 32, epic 14, legendary 4), the sum of exactly
+    100, and each rarity exactly once.
+  - **CG2, boundaries:** all nine archived inputs through the injected random source, each with
+    exactly one call to it. Input 1 is the defensive floating-point guard, not an ordinary
+    `Math.random` output. No new requirement is added for negative, NaN or other unsupported
+    values.
+  - **CG3, distribution:** the 10,000 inputs `k / 10000` give exactly 5,000 / 3,200 / 1,400 /
+    400, totalling 10,000. This replaces the archived 1,000,000-roll statistical check. It
+    verifies the algorithm's interval mapping, not the statistical quality of `Math.random`.
+  - **CG4 and CG5, independent rolls (HR-RAR-16):**
+    - `t.mock.method(Math, 'random')` (restored automatically) forces common, rare, epic and
+      legendary for the same text and mood, with exactly one roll per card.
+    - Three different text/mood pairs receive the same forced rarity.
+  - **CG6, deterministic content (HR-RAR-17, HR-MOODS-43, canonical):**
+    - For three inputs (including the newest mood, helpless), the precondition is that four
+      different rarities were rolled.
+    - The title, element, glyph, symbols and Reflection are then identical across those cards,
+      and each card has exactly six fields.
+    - The six-field check protects the *current* card shape only. It is not a restriction on a
+      future, authorized schema or product change, which would update this assertion with the
+      production code.
+  - **CG7, existing generation rules (HR-RAR-18):** these are kept proportionate. The English
+    Reflection prose is not frozen, and nothing about interpretation quality is asserted.
+    - The archived example gives The Flight Reverie, Air, its glyph and symbols in text order.
+    - Eerie and anxious dreams get a Whisper title.
+    - Symbols are deduplicated and capped at three.
+    - With no recognised symbol, the fallback is Mystery / Spirit.
+    - With too little text, the title is Unnamed Dream.
+- **Mutation checks**, run on a scratch copy (deleted afterwards; production hash unchanged):
+  - Each mutant was first loaded to rule out a broken setup, and runs were time-bounded. There
+    were no broken or hanging mutants.
+  - All 20 mutants were detected:
+    - The table altered.
+    - A boundary moved.
+    - An inclusive comparison.
+    - The floating-point guard removed.
+    - Always the same rarity.
+    - The injected source ignored.
+    - The source called twice.
+    - Rarity derived from the text.
+    - Two rolls per card.
+    - The glyph or the Reflection varying with rarity.
+    - The Flight title or Air element broken.
+    - The Whisper rule broken.
+    - Four symbols allowed.
+    - No deduplication.
+    - The fallback element changed.
+    - The table reordered.
+    - The roll scaled to 0–99.
+    - The Unnamed Dream fallback changed.
+- **Repeated runs (Linux only):** the card-generation suite passed 30/30 runs.
+- **Coverage boundary:** these are pure generation tests. They do not prove persistence,
+  migration safety or real storage behaviour.
+  - Stored rarity is protected by i18n PR1/PR4/LZ3, the edit tests (HR-EDIT-02/20), the creation
+    tests (HR-DRAFT-33/34) and the reconciliation test (HR-DRAFT-49…51).
+  - Real storage integration remains Phase 3.1.
+- **Production defects:** none found.
+- **Future direction (planning only):** a possible Dream Classification System (Dream Types) for
+  personal Dream Cards, with Dream Gallery keeping a separate rarity system. If it is approved,
+  `generateCard`, `RARITY_ODDS` and the affected tests must change together: CG1–CG6, HR-EDIT-02/20
+  and the creation and reconciliation rarity assertions. Existing stored rarity fields must be
+  preserved.
 
 **Implementation order and rationale:**
 
