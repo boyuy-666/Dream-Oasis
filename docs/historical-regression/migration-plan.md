@@ -12,7 +12,7 @@ also reviews the 16 archived Playwright scripts at scenario level. This is plann
 production code, active test, archived script, dependency or package script was changed.
 
 The per-check mapping is `check-mapping.tsv` (next to this file). It has one row per historical
-check, 189 rows, with these 14 columns:
+check, 189 rows, with these 15 columns (`active_test` added in 3.0.4.8):
 
 | Column | Meaning |
 |---|---|
@@ -25,6 +25,7 @@ check, 189 rows, with these 14 columns:
 | `proposed_file`, `helper_fixture` | Target active test file, and the helper or fixture it needs. |
 | `reason`, `target` | Justification, and the subphase that does the work. |
 | `flags` | Cross-cutting markers: `TZ`, `CLOCK`, `RANDOM`, `TIMING`, `GLOBAL_STATE`, `TAUTOLOGY`, `STALE`, `DATE_PLAN`, `LEGACY`, `PHASE_3_1`, `PHASE_3_2` and `DUPLICATE`, or `—` when none apply. `DATE_PLAN` marks checks that touch the effective-date rule (owner decision 2), which the Phase 3.4 statistics work builds on. |
+| `active_test` | Added in 3.0.4.8: the verified active test(s) for the check, as `<file> <test ids>`. ALREADY_COVERED rows name the existing covering tests; the two DEFER rows state their deferred status and future phase, with no invented test. `existing_test` keeps the implementation history. |
 
 Classification meanings:
 
@@ -880,7 +881,7 @@ After the full migration, the suite is expected to hold roughly 430–460 tests,
   - Real application storage integration.
   - The invalid stored motif.
 
-**3.0.4.7 Card Generation & Rarity: implemented and validated, awaiting owner approval to commit.**
+**3.0.4.7 Card Generation & Rarity: committed (`7831010`), reviewed and validated on Windows by the owner.**
 
 - **Migrated checks:** all 21 checks assigned to this subphase: HR-RAR-01…18, HR-EDIT-21 and
   HR-MOODS-43/44. That is 16 MIGRATE plus 5 REFACTOR (HR-RAR-12…16, the random originals). No
@@ -955,6 +956,23 @@ After the full migration, the suite is expected to hold roughly 430–460 tests,
   `generateCard`, `RARITY_ODDS` and the affected tests must change together: CG1–CG6, HR-EDIT-02/20
   and the creation and reconciliation rarity assertions. Existing stored rarity fields must be
   preserved.
+
+**3.0.4.8 Final Coverage & Regression: audit complete, awaiting owner approval to commit.**
+
+- **Reconciliation:** all 189 checks reconciled (161 / 21 / 5 / 2), with no reclassification.
+  - All 182 MIGRATE and REFACTOR checks were verified against the assertions in their referenced
+    tests.
+  - The 5 ALREADY_COVERED checks were re-confirmed.
+  - The 2 DEFER checks keep their acceptance criteria.
+- **New column:** `active_test` (column 15) records the verified reference for each check.
+- **One traceability nit, corrected in documentation:** HR-DATES-15's active test is DD8. DZ also
+  re-checks the value, but under its HR-DATES-14 message.
+- **New documents:**
+  - `final-regression-report.md`: reconciliation, evidence, test inventory, mutation summary,
+    integrity, limitations, outstanding requirements and the recommended completion status.
+  - `manual-regression-checklist.md`: 31 manual scenarios, all NOT RUN, BLOCKED or DEFERRED;
+    device validation is scheduled from Phase 3.0.8.
+- **Scope:** no test, helper, production or archive file changed.
 
 **Implementation order and rationale:**
 
