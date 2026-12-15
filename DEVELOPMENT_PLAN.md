@@ -1,6 +1,6 @@
 # Dream Oasis — Development Plan
 
-Last updated: December 15, 2026. On `main` (Phase 2, December 7, 2026): **Development Build migration complete** (18/18 physical iPhone regression tests passed) and, since Phase 2, the **on-device Voice-to-Text MVP with English / Simplified Chinese localization** (merged from `feature/voice-to-text`). Acceptance: 323/323 automated tests; Milestone 1 verified on the iPhone (11/11); Milestone 2 English and Mandarin model comparisons succeeded on the iPhone; Milestone 3 first QA 64/70, Milestone 3.1 retest passed; **Milestone 3.2** functional QA 71/71; Chinese chip typography QA 7/7; final Chinese typography QA 8/8; **Phase 1** (Voice Lab archive and removal) device regression 22/22. Since then, on `fix/production-cleanup`: **Phase 3.0 testing infrastructure** (3.0.1–3.0.7 complete; 486 automated tests in 110 suites and 23 files; GitHub Actions CI accepted; 3.0.7a deferred). **3.0.8 final validation** (Dec 15, 2026, owner-reported): macOS `npm run check` 486/486, Xcode development build and iPhone install passed; iPhone manual regression 19 PASS, 0 FAIL, 1 NOT RUN (MR-22, accepted exception carried to Phase 3.3); Release build smoke test 7/7; approved by the owner, closure subject to the final independent GitHub review. Next: 3.0.9 (Dependency Security Review). The **production cleanup changes (A–D) have not started**; Phase 3.1 does not begin before 3.0.9 is reviewed. See below.
+Last updated: December 15, 2026. On `main` (Phase 2, December 7, 2026): **Development Build migration complete** (18/18 physical iPhone regression tests passed) and, since Phase 2, the **on-device Voice-to-Text MVP with English / Simplified Chinese localization** (merged from `feature/voice-to-text`). Acceptance: 323/323 automated tests; Milestone 1 verified on the iPhone (11/11); Milestone 2 English and Mandarin model comparisons succeeded on the iPhone; Milestone 3 first QA 64/70, Milestone 3.1 retest passed; **Milestone 3.2** functional QA 71/71; Chinese chip typography QA 7/7; final Chinese typography QA 8/8; **Phase 1** (Voice Lab archive and removal) device regression 22/22. Since then, on `fix/production-cleanup`: **Phase 3.0 testing infrastructure** (3.0.1–3.0.7 complete; 486 automated tests in 110 suites and 23 files; GitHub Actions CI accepted; 3.0.7a deferred). **3.0.8 final validation** (Dec 15, 2026, owner-reported): macOS `npm run check` 486/486, Xcode development build and iPhone install passed; iPhone manual regression 19 PASS, 0 FAIL, 1 NOT RUN (MR-22, accepted exception carried to Phase 3.3); Release build smoke test 7/7; **complete** (final independent GitHub review passed). **3.0.9 Dependency Security Review** (Dec 15, 2026): 0 critical, 0 high, 6 moderate; no fix applied; `minimatch` accepted temporarily, `css-what` and ESLint 9 deferred until compatible updates, with reassessment triggers (`docs/dependency-security.md`, Review 2). Phase 3.0 is ready for final closure, subject to independent review of the 3.0.9 documentation. The **production cleanup changes (A–D) have not started**; the next production phase is **Phase 3.1 — Dream Storage Safety** (item C), which starts only with owner approval. See below.
 
 ## Phase 1 — Project initialization ✅
 - Expo SDK 58 + TypeScript + Expo Router scaffolded in the existing repo
@@ -430,10 +430,12 @@ Known limitations at the merge (not marked as passed):
 
 **Phase 3 — production cleanup (branch `fix/production-cleanup`)**
 Separate from the roadmap's “Phase 3 — Dream Cards & AI” below. Status (Dec 15, 2026): the Phase 3.0
-testing infrastructure below is on this branch (3.0.1–3.0.7 complete; 3.0.8 validated and awaiting
-final acceptance; 3.0.9 pending). The production changes A–D are **planned only and not started**;
-no application code has changed since Phase 2. Phase 3.1 production development does not begin
-before the Phase 3.0.9 review.
+testing infrastructure below is on this branch (3.0.1–3.0.8 complete; 3.0.9 reviewed, documentation
+awaiting independent review; 3.0.7a deferred). The production changes A–D are **planned only and not
+started**; no application code has changed since Phase 2. The next production phase is **Phase 3.1
+— Dream Storage Safety** (item C below; detailed acceptance criteria in
+`docs/historical-regression/final-regression-report.md`, section 11). It starts only with owner
+approval.
 - A. Voice model management under Profile › Settings: download status and storage used; manual
   download of Small Q5_1; cancel and retry; delete with confirmation; no deletion during recording,
   transcription, verification or other model work; release the loaded engine before deleting;
@@ -459,8 +461,8 @@ before the Phase 3.0.9 review.
 | 3.0.6 | Unified Quality Check | Complete (`3cb011c`) |
 | 3.0.7 | GitHub Actions CI | Complete (`89ab943`; hosted run accepted) |
 | 3.0.7a | Unified Test Control Center | **Deferred** (owner decision; optional future item) |
-| 3.0.8 | Final Infrastructure Validation | Validated and approved by the owner (MR-22 accepted exception); closure subject to the final independent GitHub review |
-| 3.0.9 | Dependency Security Review | Pending |
+| 3.0.8 | Final Infrastructure Validation | Complete (owner-approved, final independent review passed; MR-22 accepted exception) |
+| 3.0.9 | Dependency Security Review | Reviewed Dec 15, 2026; dispositions approved by the owner; documentation awaiting independent review |
 
 Phase 3.0.5 delivered the six unified test commands on a shared runner, `tools/run-tests.cjs`,
 which refuses missing or empty test selections.
@@ -593,7 +595,7 @@ Security requirements:
 - Keep execution history, logs and reports out of Git. No automatic uploads, commits or pushes.
 - No cloud deployment or external services.
 
-**Phase 3.0.8 — Final Infrastructure Validation (validated and approved by the owner; closure subject to the final independent GitHub review).** Record:
+**Phase 3.0.8 — Final Infrastructure Validation (complete: owner-approved; final independent GitHub review passed).** Record:
 `docs/validation/phase-3.0.8-validation.md` (baseline, audit, test inventory, CI evidence, macOS
 and iOS build steps and results, device results, Release smoke test, issues and limitations).
 - 3.0.8.1 — Final infrastructure audit and validation preparation: **complete** (prepared
@@ -643,8 +645,8 @@ and iOS build steps and results, device results, Release smoke test, issues and 
     ran normally.
   - The development build was restored afterwards (owner-acknowledged; output not supplied).
   - Not TestFlight or App Store acceptance.
-- 3.0.8.4 — Final validation report and documentation closure: **approved by the owner
-  (Dec 15, 2026); Phase 3.0.8 closure subject to the final independent GitHub review.**
+- 3.0.8.4 — Final validation report and documentation closure: **complete** (commit `13d09ec`;
+  owner-approved; final independent GitHub review passed).
   - Records the results above.
   - Corrects outdated statements in `README.md` and `CLAUDE.md` (Node.js requirement, test
     commands and counts, status) and the Intel assumption.
@@ -655,13 +657,48 @@ and iOS build steps and results, device results, Release smoke test, issues and 
   - Japanese transcription and the old Voice Lab deep link, not yet device-tested;
   - Windows Metro, physical iPhone connection and debugger smoke check, for the next Windows
     development session;
-  - Phase 3.0.9 security review, pending.
+  - Phase 3.0.9 security review: done (below); its retained risks carry their own reassessment
+    triggers.
 
-**Phase 3.0.9 — Dependency Security Review (pending; nothing remediated yet; must be reviewed before Phase 3.1).** Items:
-- `minimatch` moderate findings (accepted risk, `docs/dependency-security.md`).
-- `css-what` moderate findings (new in 3.0.7, via `css-select` → `react-native-svg`).
-- The `eslint@9.39.5` support-status warning.
-- Maintenance of the CI Node.js version (22.24.0) and the pinned action SHAs.
+**Phase 3.0.9 — Dependency Security Review (reviewed Dec 15, 2026; dispositions approved by the
+owner; documentation awaiting independent review).** Full record: `docs/dependency-security.md`,
+Review 2.
+- Audit: `npm audit` and `npm audit --omit=dev` both report 0 critical, 0 high and 6 moderate
+  (exit 1); `npm audit --audit-level=high --include=dev` exits 0.
+  - Two directly affected packages: `minimatch`, `css-what`.
+  - Four propagated entries: `@expo/fingerprint`, `expo`, `css-select`, `react-native-svg`.
+- Nothing was fixed, upgraded or overridden. Retained risks are not fixed vulnerabilities.
+
+| Item | Disposition | Reassess when (summary) |
+|---|---|---|
+| `minimatch` 10.2.6 via `@expo/fingerprint` → `expo` (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4) | **ACCEPT TEMPORARILY** (renewed). Development tooling only; no mobile runtime exposure found | A compatible fix in `minimatch`, `@expo/fingerprint` or Expo; an Expo SDK upgrade; build cache or fingerprinting enabled; tooling on untrusted input; advisory change |
+| `css-what` 6.2.2 via `css-select` → `react-native-svg` (GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff) | **DEFER UNTIL COMPATIBLE UPDATE**, residual risk temporarily accepted. No reachable path found: the app uses only `SvgXml` with app-generated markup | A compatible patched chain; `react-native-svg` dependency changes; any import of `react-native-svg/css`; externally supplied SVG; Gallery or AI image paths; an Expo SDK upgrade; advisory change |
+| ESLint 9.39.5 ("no longer supported" on npm; no advisory) | **DEFER UNTIL COMPATIBLE UPDATE** (Expo's ESLint plugins cap at ESLint 9) | Expo ESLint configuration and plugins support ESLint 10; an ESLint advisory; an Expo SDK upgrade |
+| Node.js 22.24.0 in CI | **No immediate change** (current Node.js 22 security release; Node.js 22 support ends 2027-04-30) | A new Node.js 22 security release; plan Node.js 24 before 2027-04-30, subject to Expo and React Native compatibility |
+| `actions/checkout` v7.0.1, `actions/setup-node` v7.2.0 (SHA-pinned) | **No immediate change** (latest releases; no advisories found) | A relevant advisory or security release |
+
+- Future Gallery and AI work: SVG security guardrails are in `CLAUDE.md`. No
+  `react-native-svg/css`, and no untrusted SVG, without a separate security review.
+- Still open: the Windows Metro, iPhone and debugger smoke check (owner, next Windows session).
+
+**Phase 3.0 — Testing Infrastructure: ready for final closure**, subject to independent review of
+the Phase 3.0.9 documentation.
+- Delivered:
+  - 486 automated tests (110 suites, 23 files, 25 of them infrastructure tests);
+  - the unified commands and the strict `npm run check`;
+  - Dream Oasis CI on Linux and Windows with a dependency audit;
+  - the historical regression archive (189 checks, 31 files);
+  - macOS and iPhone validation;
+  - the dependency security review.
+- Carried forward:
+  - MR-22 → Phase 3.3;
+  - MR-06/MR-07 BLOCKED;
+  - MR-30…38 to their phases;
+  - Japanese transcription and the old Voice Lab deep link, not device-tested;
+  - the Windows smoke check;
+  - the security reassessment triggers above.
+- Phase 3.0.7a stays deferred and optional.
+- **Next production phase:** Phase 3.1 — Dream Storage Safety (item C), only with owner approval.
 
 Later: long recordings (towards 10 minutes) · unconfirmed transcript recovery · performance testing.
 

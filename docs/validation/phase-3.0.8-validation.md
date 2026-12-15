@@ -9,7 +9,7 @@ iPhone and Release build results reported by the owner.
 | 3.0.8.1 | Infrastructure audit and validation preparation | Complete (documentation accepted by the owner, Dec 2026) |
 | 3.0.8.2 | macOS automated validation and native iOS development build | Complete: all checks PASS (owner-reported, Dec 15, 2026) |
 | 3.0.8.3 | iPhone manual regression (20 current scenarios) | Complete: 19 PASS, 0 FAIL, 1 NOT RUN (MR-22) (owner-reported, Dec 15, 2026) |
-| 3.0.8.4 | Final validation report and documentation closure (this revision) | Approved by the owner (Dec 15, 2026), with MR-22 as an accepted exception. Phase 3.0.8 closure remains subject to the final independent GitHub review |
+| 3.0.8.4 | Final validation report and documentation closure | Complete (commit `13d09ec`): approved by the owner (Dec 15, 2026) with MR-22 as an accepted exception; final independent GitHub review passed. **Phase 3.0.8 is complete** |
 
 Rules for this document:
 - A result is filled in only from a real run, with date, machine or device, and build. Nothing
@@ -813,6 +813,10 @@ separately.
   - `minimatch` and `css-what` moderate findings;
   - the `eslint@9.39.5` support-status warning;
   - Node.js 22 and pinned action version maintenance.
+
+  *Later status:* this snapshot is kept as written for Phase 3.0.8. These items were reviewed
+  afterwards in Phase 3.0.9 (December 15, 2026). See `docs/dependency-security.md`, "Review 2 —
+  Phase 3.0.9", for the dispositions and reassessment triggers. None of the findings was fixed.
 - **Local tooling:** Expo rewrites the local `tsconfig.json` during native builds (5.10). After a
   build, inspect `git diff -- tsconfig.json` and restore only the known unintended Expo change.
 - **Local native projects:** Git and GitHub comparisons cover tracked files only. The owner's
@@ -829,12 +833,11 @@ separately.
 | 2a. Every NOT RUN has a reason | **Accepted exception:** MR-22 is NOT RUN and no reason was supplied. The owner accepted it as a validation exception for closing Phase 3.0.8 and carried it forward to Phase 3.3. This is an acceptance decision, not evidence that MR-22 passed |
 | 3. Failures reported and decided separately; no repair inside this phase | Met: no application failure; the environment issues (5.10) were resolved without code changes |
 | 4. `docs/dependency-security.md` pending macOS items recorded | Met: `npm ci`, `npx expo run:ios --device` and the app smoke test are recorded there |
-| 5. Independent review and owner acceptance of this report | Owner approval given (Dec 15, 2026); **final independent GitHub review pending** |
+| 5. Independent review and owner acceptance of this report | Met: owner approval (Dec 15, 2026) and final independent GitHub review passed |
 
-Phase 3.0.8 closure is approved by the owner with the MR-22 exception, subject to the final
-independent GitHub review. Phase 3.0.9
-(Dependency Security Review) follows and is pending; Phase 3.1 production development does not
-start until 3.0.9 has been reviewed.
+**Phase 3.0.8 is complete:** approved by the owner with the MR-22 exception, and the final
+independent GitHub review passed. The results and evidence limitations above are unchanged. Phase
+3.0.9 (Dependency Security Review) follows; see `docs/dependency-security.md` (Review 2).
 
 ## 9. Release build smoke test — owner-reported, December 15, 2026
 
