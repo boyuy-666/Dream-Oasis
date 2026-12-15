@@ -1,6 +1,6 @@
 # Dream Oasis — Development Plan
 
-Last updated: December 7, 2026. On `main`: **Development Build migration complete** (18/18 physical iPhone regression tests passed) and, since Phase 2, the **on-device Voice-to-Text MVP with English / Simplified Chinese localization** (merged from `feature/voice-to-text`). Acceptance: 323/323 automated tests; Milestone 1 verified on the iPhone (11/11); Milestone 2 English and Mandarin model comparisons succeeded on the iPhone; Milestone 3 first QA 64/70, Milestone 3.1 retest passed; **Milestone 3.2** functional QA 71/71; Chinese chip typography QA 7/7; final Chinese typography QA 8/8; **Phase 1** (Voice Lab archive and removal) device regression 22/22. Next: **Phase 3 — production cleanup** (planned, not started; see below).
+Last updated: December 15, 2026. On `main` (Phase 2, December 7, 2026): **Development Build migration complete** (18/18 physical iPhone regression tests passed) and, since Phase 2, the **on-device Voice-to-Text MVP with English / Simplified Chinese localization** (merged from `feature/voice-to-text`). Acceptance: 323/323 automated tests; Milestone 1 verified on the iPhone (11/11); Milestone 2 English and Mandarin model comparisons succeeded on the iPhone; Milestone 3 first QA 64/70, Milestone 3.1 retest passed; **Milestone 3.2** functional QA 71/71; Chinese chip typography QA 7/7; final Chinese typography QA 8/8; **Phase 1** (Voice Lab archive and removal) device regression 22/22. Since then, on `fix/production-cleanup`: **Phase 3.0 testing infrastructure** (3.0.1–3.0.7 complete, 486 automated tests, GitHub Actions CI accepted; 3.0.7a deferred; **3.0.8 final validation in progress**: macOS and iPhone validation pending). The **production cleanup changes (A–D) have not started**; see below.
 
 ## Phase 1 — Project initialization ✅
 - Expo SDK 58 + TypeScript + Expo Router scaffolded in the existing repo
@@ -428,8 +428,11 @@ Known limitations at the merge (not marked as passed):
   ignores and never trusts it, and iOS may purge it.
 - Legacy voice-language preference code remains (unused); see Phase 3 D.
 
-**Phase 3 — production cleanup (planned only; branch `fix/production-cleanup`, not started)**
-Separate from the roadmap's “Phase 3 — Dream Cards & AI” below. Starts only after Phase 2 review.
+**Phase 3 — production cleanup (branch `fix/production-cleanup`)**
+Separate from the roadmap's “Phase 3 — Dream Cards & AI” below. Status (Dec 15, 2026): the Phase 3.0
+testing infrastructure below is in progress on this branch (3.0.1–3.0.7 complete, 3.0.8 in progress).
+The production changes A–D are **planned only and not started**; no application code has changed
+since Phase 2.
 - A. Voice model management under Profile › Settings: download status and storage used; manual
   download of Small Q5_1; cancel and retry; delete with confirmation; no deletion during recording,
   transcription, verification or other model work; release the loaded engine before deleting;
@@ -444,19 +447,19 @@ Separate from the roadmap's “Phase 3 — Dream Cards & AI” below. Starts onl
 
 **Phase 3.0 — Testing Infrastructure roadmap (owner-approved revision, Dec 2026)**
 
-| Phase | Description |
-|---|---|
-| 3.0.1 | Baseline Audit |
-| 3.0.2 | Test Directory Organization |
-| 3.0.2a | Dependency Security Hotfix |
-| 3.0.3 | Shared Testing Utilities |
-| 3.0.4 | Historical Regression Recovery |
-| 3.0.5 | Unified Test Commands |
-| 3.0.6 | Unified Quality Check |
-| 3.0.7 | GitHub Actions CI |
-| 3.0.7a | Unified Test Control Center |
-| 3.0.8 | Final Infrastructure Validation |
-| 3.0.9 | Dependency Security Review |
+| Phase | Description | Status (Dec 15, 2026) |
+|---|---|---|
+| 3.0.1 | Baseline Audit | Complete |
+| 3.0.2 | Test Directory Organization | Complete (`cbaaa9a`) |
+| 3.0.2a | Dependency Security Hotfix | Complete (`5dbda31`, lockfile only) |
+| 3.0.3 | Shared Testing Utilities | Complete (`b6f3efc`) |
+| 3.0.4 | Historical Regression Recovery | Complete (`92fe49b` … `b08f2af`) |
+| 3.0.5 | Unified Test Commands | Complete (`3bf3671`, `7b4e3aa`) |
+| 3.0.6 | Unified Quality Check | Complete (`3cb011c`) |
+| 3.0.7 | GitHub Actions CI | Complete (`89ab943`; hosted run accepted) |
+| 3.0.7a | Unified Test Control Center | **Deferred** (owner decision; optional future item) |
+| 3.0.8 | Final Infrastructure Validation | In progress (3.0.8.1 complete; 3.0.8.2–3.0.8.4 pending) |
+| 3.0.9 | Dependency Security Review | Pending |
 
 Phase 3.0.5 delivered the six unified test commands on a shared runner, `tools/run-tests.cjs`,
 which refuses missing or empty test selections.
@@ -485,7 +488,11 @@ which refuses missing or empty test selections.
   documented fallback runs instead (never a skip).
 - Still open: a reviewed test-inventory baseline for detecting removed tests (not automatic).
 
-**Phase 3.0.7 — GitHub Actions CI (owner-approved; hosted CI acceptance pending):**
+**Phase 3.0.7 — GitHub Actions CI (complete: commit `89ab943`; hosted CI accepted):**
+- Accepted run: [Dream Oasis CI run 48894840978](https://github.com/boyuy-666/Dream-Oasis/actions/runs/48894840978)
+  on `89ab943` (push to `fix/production-cleanup`, Dec 11, 2026): Quality check (Linux) 486/486,
+  Quality check (Windows) 486/486 (RT6/RT7 real junctions, RT8 native), Dependency security audit
+  0 high, 0 critical, 6 moderate. Independently reviewed and accepted by the owner.
 - Workflow `.github/workflows/ci.yml`, named **Dream Oasis CI**. Development checks only: no
   secrets, signing, native iOS/Android builds, releases or deployments.
 - Triggers: a push to any branch (tag pushes do not run), pull requests into `main` (opened,
@@ -536,11 +543,14 @@ which refuses missing or empty test selections.
 - CI is not device validation: it runs the TypeScript, lint and Node.js test checks only. iOS
   builds (`npx expo run:ios --device` on the Mac), the development build on the iPhone, the
   Whisper model download and on-device transcription are still verified manually.
-- Next planned implementation phase: 3.0.7a, Unified Test Control Center (requirements below,
-  unchanged). It starts only after a successful hosted CI run, an independent workflow review and
-  owner approval.
+- Next: 3.0.8 (Final Infrastructure Validation). 3.0.7a was deferred by owner decision.
 
-**Phase 3.0.7a — Unified Test Control Center (approved; planning requirements only).**
+**Phase 3.0.7a — Unified Test Control Center (deferred by owner decision, Dec 2026; optional future item).**
+
+Deferred: the CLI commands, the strict quality gate (`npm run check`) and GitHub Actions CI are
+sufficient for the current development stage. 3.0.7a is no longer a prerequisite for 3.0.8 or any
+later phase; if it is revived, it is scheduled separately. Nothing below is implemented (no
+dashboard, local server or `test:center` command). The approved requirements are kept unchanged:
 
 Approach: a local web dashboard for Windows and macOS. It comes after 3.0.7 (GitHub Actions CI)
 and before 3.0.8 (Final Infrastructure Validation). The detailed design and implementation are
@@ -581,6 +591,35 @@ Security requirements:
 - Never expose environment secrets or real user dream data in logs or reports.
 - Keep execution history, logs and reports out of Git. No automatic uploads, commits or pushes.
 - No cloud deployment or external services.
+
+**Phase 3.0.8 — Final Infrastructure Validation (in progress; macOS, Xcode and iPhone validation pending).** Record:
+`docs/validation/phase-3.0.8-validation.md` (baseline, audit, test inventory, CI evidence, macOS
+commands, iOS build, device checklist and evidence fields).
+- 3.0.8.1 — Final infrastructure audit and validation preparation: **complete** (prepared
+  Dec 15, 2026; documentation accepted by the owner).
+  - Audit `main` (`4b7bf27`) → `89ab943`: no application source or tracked native and app
+    configuration change in Phase 3.0. The locally generated `ios/` and `android/` folders are
+    untracked, and the owner's local folders are not verified by this comparison.
+  - The only dependency change is the 3.0.2a lockfile security repair (four transitive tooling
+    packages).
+  - All 323 Phase 2 tests are present; the historical mappings are unchanged since 3.0.4.8.
+  - Archive SHA256SUMS 31/31.
+  - Linux: `npm run check` 486/486, 110 suites, 23 files, strict check passed.
+- 3.0.8.2 — macOS automated validation (`npm ci`, `npm run check`, `test:tools` with native RT8)
+  and the native iOS development build on the iPhone (`npx expo run:ios --device`): **not run.**
+- 3.0.8.3 — iPhone manual regression: the 20 current scenarios of
+  `docs/historical-regression/manual-regression-checklist.md` (MR-06/MR-07 stay blocked,
+  MR-30…38 stay with their phases): **not run.**
+- 3.0.8.4 — Final validation report and documentation closure: **not started.** Includes the
+  final infrastructure documentation review, with two recorded follow-ups:
+  - `README.md` still says "Node 20+"; the lockfile needs Node.js 22.13.0 or later.
+  - `CLAUDE.md` still shows the Dec 7 status and the earlier test commands.
+
+**Phase 3.0.9 — Dependency Security Review (pending; nothing remediated yet).** Items:
+- `minimatch` moderate findings (accepted risk, `docs/dependency-security.md`).
+- `css-what` moderate findings (new in 3.0.7, via `css-select` → `react-native-svg`).
+- The `eslint@9.39.5` support-status warning.
+- Maintenance of the CI Node.js version (22.24.0) and the pinned action SHAs.
 
 Later: long recordings (towards 10 minutes) · unconfirmed transcript recovery · performance testing.
 
