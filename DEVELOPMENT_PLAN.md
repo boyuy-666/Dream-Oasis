@@ -1,6 +1,6 @@
 # Dream Oasis — Development Plan
 
-Last updated: December 15, 2026. On `main` (Phase 2, December 7, 2026): **Development Build migration complete** (18/18 physical iPhone regression tests passed) and, since Phase 2, the **on-device Voice-to-Text MVP with English / Simplified Chinese localization** (merged from `feature/voice-to-text`). Acceptance: 323/323 automated tests; Milestone 1 verified on the iPhone (11/11); Milestone 2 English and Mandarin model comparisons succeeded on the iPhone; Milestone 3 first QA 64/70, Milestone 3.1 retest passed; **Milestone 3.2** functional QA 71/71; Chinese chip typography QA 7/7; final Chinese typography QA 8/8; **Phase 1** (Voice Lab archive and removal) device regression 22/22. Since then, on `fix/production-cleanup`: **Phase 3.0 testing infrastructure** (3.0.1–3.0.7 complete, 486 automated tests, GitHub Actions CI accepted; 3.0.7a deferred; **3.0.8 final validation in progress**: macOS and iPhone validation pending). The **production cleanup changes (A–D) have not started**; see below.
+Last updated: December 15, 2026. On `main` (Phase 2, December 7, 2026): **Development Build migration complete** (18/18 physical iPhone regression tests passed) and, since Phase 2, the **on-device Voice-to-Text MVP with English / Simplified Chinese localization** (merged from `feature/voice-to-text`). Acceptance: 323/323 automated tests; Milestone 1 verified on the iPhone (11/11); Milestone 2 English and Mandarin model comparisons succeeded on the iPhone; Milestone 3 first QA 64/70, Milestone 3.1 retest passed; **Milestone 3.2** functional QA 71/71; Chinese chip typography QA 7/7; final Chinese typography QA 8/8; **Phase 1** (Voice Lab archive and removal) device regression 22/22. Since then, on `fix/production-cleanup`: **Phase 3.0 testing infrastructure** (3.0.1–3.0.7 complete; 486 automated tests in 110 suites and 23 files; GitHub Actions CI accepted; 3.0.7a deferred). **3.0.8 final validation** (Dec 15, 2026, owner-reported): macOS `npm run check` 486/486, Xcode development build and iPhone install passed; iPhone manual regression 19 PASS, 0 FAIL, 1 NOT RUN (MR-22, accepted exception carried to Phase 3.3); Release build smoke test 7/7; approved by the owner, closure subject to the final independent GitHub review. Next: 3.0.9 (Dependency Security Review). The **production cleanup changes (A–D) have not started**; Phase 3.1 does not begin before 3.0.9 is reviewed. See below.
 
 ## Phase 1 — Project initialization ✅
 - Expo SDK 58 + TypeScript + Expo Router scaffolded in the existing repo
@@ -29,7 +29,7 @@ Done on `main`:
 - ✅ Durable saving: a dream is reported saved only after storage accepts it; retries never duplicate or re-roll
 
 Remaining:
-- Voice-to-text capture (on-device Whisper) — **MVP implemented on `feature/voice-to-text`**, iPhone testing pending; see below
+- ✅ Voice-to-text capture (on-device Whisper): accepted on the iPhone and merged into `main` (Dec 7, 2026); see below
 - Search and filter by mood / rarity / date
 - Streaks and a morning reminder (local notifications)
 - Accessibility pass (Dynamic Type, VoiceOver)
@@ -430,9 +430,10 @@ Known limitations at the merge (not marked as passed):
 
 **Phase 3 — production cleanup (branch `fix/production-cleanup`)**
 Separate from the roadmap's “Phase 3 — Dream Cards & AI” below. Status (Dec 15, 2026): the Phase 3.0
-testing infrastructure below is in progress on this branch (3.0.1–3.0.7 complete, 3.0.8 in progress).
-The production changes A–D are **planned only and not started**; no application code has changed
-since Phase 2.
+testing infrastructure below is on this branch (3.0.1–3.0.7 complete; 3.0.8 validated and awaiting
+final acceptance; 3.0.9 pending). The production changes A–D are **planned only and not started**;
+no application code has changed since Phase 2. Phase 3.1 production development does not begin
+before the Phase 3.0.9 review.
 - A. Voice model management under Profile › Settings: download status and storage used; manual
   download of Small Q5_1; cancel and retry; delete with confirmation; no deletion during recording,
   transcription, verification or other model work; release the loaded engine before deleting;
@@ -458,7 +459,7 @@ since Phase 2.
 | 3.0.6 | Unified Quality Check | Complete (`3cb011c`) |
 | 3.0.7 | GitHub Actions CI | Complete (`89ab943`; hosted run accepted) |
 | 3.0.7a | Unified Test Control Center | **Deferred** (owner decision; optional future item) |
-| 3.0.8 | Final Infrastructure Validation | In progress (3.0.8.1 complete; 3.0.8.2–3.0.8.4 pending) |
+| 3.0.8 | Final Infrastructure Validation | Validated and approved by the owner (MR-22 accepted exception); closure subject to the final independent GitHub review |
 | 3.0.9 | Dependency Security Review | Pending |
 
 Phase 3.0.5 delivered the six unified test commands on a shared runner, `tools/run-tests.cjs`,
@@ -472,7 +473,7 @@ which refuses missing or empty test selections.
 - Direct ESLint coverage of `tools/`: `expo lint` does not lint the `.cjs` runner, and TypeScript
   does not check it.
 
-**Phase 3.0.6 — Unified Quality Check (complete: commit `3cb011c`; owner Windows validation passed):**
+**Phase 3.0.6 — Unified Quality Check (complete: commit `3cb011c`; owner Windows validation passed; macOS validated in 3.0.8.2):**
 - `npm run check` runs typecheck, lint, `lint:tests`, `lint:tools`, then the full suite in strict
   mode. It stops at the first failure.
 - Strict mode (`node tools/run-tests.cjs --strict`) validates Node's structured events, collected
@@ -552,9 +553,9 @@ sufficient for the current development stage. 3.0.7a is no longer a prerequisite
 later phase; if it is revived, it is scheduled separately. Nothing below is implemented (no
 dashboard, local server or `test:center` command). The approved requirements are kept unchanged:
 
-Approach: a local web dashboard for Windows and macOS. It comes after 3.0.7 (GitHub Actions CI)
-and before 3.0.8 (Final Infrastructure Validation). The detailed design and implementation are
-reviewed separately when the phase begins; nothing is built before then.
+Approach: a local web dashboard for Windows and macOS. Originally planned between 3.0.7 and 3.0.8;
+since the deferral it is unscheduled and does not precede 3.0.8 or any other phase. The detailed
+design and implementation are reviewed separately if it is revived; nothing is built before then.
 
 Functional capabilities:
 - Run the complete suite, selected test categories or individual tests; retry failed tests.
@@ -573,7 +574,7 @@ Proposed architecture, subject to review: `tools/test-center/` (`server.js`, `ru
 `registry.js`, `public/`, `README.md`), launched with `npm run test:center`.
 
 Technical requirements:
-- Reuse the unified npm test commands, the Node.js test runner and the future `npm run check`.
+- Reuse the unified npm test commands, the Node.js test runner and `npm run check`.
 - Independent CLI and GitHub Actions execution stays possible.
 - Prefer built-in Node.js modules and plain HTML/CSS/JavaScript; no additional dependencies
   unless justified and approved.
@@ -592,9 +593,9 @@ Security requirements:
 - Keep execution history, logs and reports out of Git. No automatic uploads, commits or pushes.
 - No cloud deployment or external services.
 
-**Phase 3.0.8 — Final Infrastructure Validation (in progress; macOS, Xcode and iPhone validation pending).** Record:
+**Phase 3.0.8 — Final Infrastructure Validation (validated and approved by the owner; closure subject to the final independent GitHub review).** Record:
 `docs/validation/phase-3.0.8-validation.md` (baseline, audit, test inventory, CI evidence, macOS
-commands, iOS build, device checklist and evidence fields).
+and iOS build steps and results, device results, Release smoke test, issues and limitations).
 - 3.0.8.1 — Final infrastructure audit and validation preparation: **complete** (prepared
   Dec 15, 2026; documentation accepted by the owner).
   - Audit `main` (`4b7bf27`) → `89ab943`: no application source or tracked native and app
@@ -604,18 +605,59 @@ commands, iOS build, device checklist and evidence fields).
     packages).
   - All 323 Phase 2 tests are present; the historical mappings are unchanged since 3.0.4.8.
   - Archive SHA256SUMS 31/31.
-  - Linux: `npm run check` 486/486, 110 suites, 23 files, strict check passed.
-- 3.0.8.2 — macOS automated validation (`npm ci`, `npm run check`, `test:tools` with native RT8)
-  and the native iOS development build on the iPhone (`npx expo run:ios --device`): **not run.**
-- 3.0.8.3 — iPhone manual regression: the 20 current scenarios of
-  `docs/historical-regression/manual-regression-checklist.md` (MR-06/MR-07 stay blocked,
-  MR-30…38 stay with their phases): **not run.**
-- 3.0.8.4 — Final validation report and documentation closure: **not started.** Includes the
-  final infrastructure documentation review, with two recorded follow-ups:
-  - `README.md` still says "Node 20+"; the lockfile needs Node.js 22.13.0 or later.
-  - `CLAUDE.md` still shows the Dec 7 status and the earlier test commands.
+  - Linux: `npm run check` 486/486, 110 suites, 23 files, strict check passed. CI run
+    [49643022641](https://github.com/boyuy-666/Dream-Oasis/actions/runs/49643022641) on `0aaf663`:
+    success.
+- 3.0.8.2 — macOS automated validation and native iOS development build: **complete
+  (owner-reported, Dec 15, 2026).**
+  - Mac: macOS 27.0 (26A8425), Apple silicon (`arm64`), Xcode 27.2 (27B52), Node.js 22.23.5,
+    npm 10.9.9, CocoaPods 1.17.0.
+  - `npm ci`, `npm run check` (486 tests, 110 suites, 23 files), `npm run test:tools` and native
+    RT8: PASS.
+  - Xcode development build, installation and launch on the iPhone 17 Pro Max: PASS. Existing
+    dreams and settings preserved.
+  - Resolved environment issues, not app defects:
+    - a first build failed with "no provisioning profile found" (exit code 65); it passed after
+      automatic signing, the Personal Team and the unchanged bundle identifier
+      `com.dreamoasis.app` were checked in Xcode (exact cause not determined);
+    - the device needed developer trust once.
+  - Known local tooling behavior: Expo rewrites the local `tsconfig.json` during native builds
+    (reformats `paths`, removes `.expo/types/**/*.ts` and `expo-env.d.ts` from `include`). The
+    owner inspected and restored the tracked file. The committed `tsconfig.json` is kept; no
+    workaround in this phase. After a build, inspect `git diff -- tsconfig.json` and restore only
+    the known unintended Expo change.
+- 3.0.8.3 — iPhone manual regression of the 20 current scenarios: **complete with one accepted
+  exception (owner-reported, Dec 15, 2026).**
+  - 19 PASS, 0 FAIL, 1 NOT RUN: 95% of the scenarios executed, all of them passed.
+  - **MR-22** (fresh-device model download, cancel and retry) was not run; no reason was
+    supplied. The owner accepted it as a validation exception for closing 3.0.8; it is carried
+    forward to Phase 3.3 (Voice Model Management). This is not a pass.
+  - MR-06/MR-07 stay BLOCKED; MR-30…38 stay DEFERRED to their phases.
+  - The MR-18 midnight-crossing method and per-language sub-results were not recorded. This was
+    not a repeat of the 71-item Milestone 3.2 checklist.
+- Release build smoke test (`npx expo run:ios --device --configuration Release`): **7/7 PASS
+  (owner-reported).**
+  - Launch without Metro, existing data and cards, new test dream saved, persistence after
+    force-quit, English/Chinese switching, on-device Whisper, and no developer menu.
+  - The automatic launch by the tooling failed (CoreDeviceError 4000); the manually launched app
+    ran normally.
+  - The development build was restored afterwards (owner-acknowledged; output not supplied).
+  - Not TestFlight or App Store acceptance.
+- 3.0.8.4 — Final validation report and documentation closure: **approved by the owner
+  (Dec 15, 2026); Phase 3.0.8 closure subject to the final independent GitHub review.**
+  - Records the results above.
+  - Corrects outdated statements in `README.md` and `CLAUDE.md` (Node.js requirement, test
+    commands and counts, status) and the Intel assumption.
+  - Updates `docs/dependency-security.md` and the manual checklist statuses.
+- Open items carried forward (not part of closing 3.0.8):
+  - MR-22 → Phase 3.3;
+  - MR-06/MR-07 BLOCKED, MR-30…38 DEFERRED;
+  - Japanese transcription and the old Voice Lab deep link, not yet device-tested;
+  - Windows Metro, physical iPhone connection and debugger smoke check, for the next Windows
+    development session;
+  - Phase 3.0.9 security review, pending.
 
-**Phase 3.0.9 — Dependency Security Review (pending; nothing remediated yet).** Items:
+**Phase 3.0.9 — Dependency Security Review (pending; nothing remediated yet; must be reviewed before Phase 3.1).** Items:
 - `minimatch` moderate findings (accepted risk, `docs/dependency-security.md`).
 - `css-what` moderate findings (new in 3.0.7, via `css-select` → `react-native-svg`).
 - The `eslint@9.39.5` support-status warning.

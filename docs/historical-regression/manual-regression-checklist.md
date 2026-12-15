@@ -12,6 +12,14 @@ None has been executed for this audit, and no native build or device test is rep
 passed. Phase 3.0.4 is the historical automated-test migration milestone, not native application
 acceptance.
 
+**Results recorded in Phase 3.0.8.3 (December 15, 2026, owner-reported):** 19 of the 20 current
+scenarios PASS and MR-22 is NOT RUN (an accepted exception, carried forward to Phase 3.3); MR-06
+and MR-07 stay BLOCKED and MR-30…38 stay DEFERRED.
+Device: iPhone 17 Pro Max. The guide specified the development build compiled locally with Xcode
+27.2; the build configuration was not recorded per scenario. Details, evidence limits and the
+Release build smoke test: `docs/validation/phase-3.0.8-validation.md`. The scenarios,
+expectations and limitations below are unchanged; only the status lines were updated.
+
 ## How to use it
 
 - **Platform:** *iPhone (dev build)* means the development build compiled on the Mac
@@ -64,7 +72,7 @@ These expectations come from the November 2026 UI and are superseded. Do not tes
 - Platform: iPhone (dev build)
 - Languages: English, Chinese
 - Phase: current
-- Status: NOT RUN
+- Status: PASS (Phase 3.0.8.3, December 15, 2026; iPhone 17 Pro Max; owner-reported; evidence: `docs/validation/phase-3.0.8-validation.md` section 6.9)
 - Limitations: none
 
 **MR-02 Quick and Detailed views keep every field**
@@ -80,7 +88,7 @@ These expectations come from the November 2026 UI and are superseded. Do not tes
   even though it was saved from Quick.
 - Platform: iPhone (dev build)
 - Phase: current
-- Status: NOT RUN
+- Status: PASS (Phase 3.0.8.3, December 15, 2026; iPhone 17 Pro Max; owner-reported; evidence: `docs/validation/phase-3.0.8-validation.md` section 6.9)
 
 **MR-03 Unconfirmed People and Tags are committed on save**
 - Area: Record, Edit
@@ -94,7 +102,7 @@ These expectations come from the November 2026 UI and are superseded. Do not tes
   Case-insensitive duplicates are not added twice. The same applies on Edit Dream.
 - Platform: iPhone (dev build)
 - Phase: current
-- Status: NOT RUN
+- Status: PASS (Phase 3.0.8.3, December 15, 2026; iPhone 17 Pro Max; owner-reported; evidence: `docs/validation/phase-3.0.8-validation.md` section 6.9)
 
 **MR-04 Draft auto-save and recovery after force-quit**
 - Area: Record, drafts
@@ -110,7 +118,7 @@ These expectations come from the November 2026 UI and are superseded. Do not tes
 - Platform: iPhone (dev build)
 - Languages: English, Chinese
 - Phase: current
-- Status: NOT RUN
+- Status: PASS (Phase 3.0.8.3, December 15, 2026; iPhone 17 Pro Max; owner-reported; evidence: `docs/validation/phase-3.0.8-validation.md` section 6.9)
 
 **MR-05 Discarding a draft**
 - Area: Record, drafts
@@ -122,7 +130,7 @@ These expectations come from the November 2026 UI and are superseded. Do not tes
 - Expected: the draft is gone and does not come back after relaunch.
 - Platform: iPhone (dev build)
 - Phase: current
-- Status: NOT RUN
+- Status: PASS (Phase 3.0.8.3, December 15, 2026; iPhone 17 Pro Max; owner-reported; evidence: `docs/validation/phase-3.0.8-validation.md` section 6.9)
 
 **MR-06 Recovery of a draft that was already saved as a dream**
 - Area: drafts, reconciliation
@@ -166,7 +174,7 @@ These expectations come from the November 2026 UI and are superseded. Do not tes
 - Platform: iPhone (dev build)
 - Languages: English, Chinese
 - Phase: current
-- Status: NOT RUN
+- Status: PASS (Phase 3.0.8.3, December 15, 2026; iPhone 17 Pro Max; owner-reported; evidence: `docs/validation/phase-3.0.8-validation.md` section 6.9)
 
 ### Feelings
 
@@ -181,7 +189,7 @@ These expectations come from the November 2026 UI and are superseded. Do not tes
 - Platform: iPhone (dev build)
 - Languages: English, Chinese
 - Phase: current
-- Status: NOT RUN
+- Status: PASS (Phase 3.0.8.3, December 15, 2026; iPhone 17 Pro Max; owner-reported; evidence: `docs/validation/phase-3.0.8-validation.md` section 6.9)
 
 **MR-10 More expansion and ordering**
 - Area: mood selector
@@ -200,7 +208,7 @@ These expectations come from the November 2026 UI and are superseded. Do not tes
 - Platform: iPhone (dev build)
 - Languages: English, Chinese
 - Phase: current
-- Status: NOT RUN
+- Status: PASS (Phase 3.0.8.3, December 15, 2026; iPhone 17 Pro Max; owner-reported; evidence: `docs/validation/phase-3.0.8-validation.md` section 6.9)
 
 ### Edit
 
@@ -218,7 +226,7 @@ These expectations come from the November 2026 UI and are superseded. Do not tes
   - Clearing the title shows the card title.
 - Platform: iPhone (dev build)
 - Phase: current
-- Status: NOT RUN
+- Status: PASS (Phase 3.0.8.3, December 15, 2026; iPhone 17 Pro Max; owner-reported; evidence: `docs/validation/phase-3.0.8-validation.md` section 6.9)
 
 **MR-12 Edit date with the Unsaved Changes guard**
 - Area: Edit Dream
@@ -233,7 +241,7 @@ These expectations come from the November 2026 UI and are superseded. Do not tes
 - Platform: iPhone (dev build)
 - Languages: English, Chinese
 - Phase: current
-- Status: NOT RUN
+- Status: PASS (Phase 3.0.8.3, December 15, 2026; iPhone 17 Pro Max; owner-reported; evidence: `docs/validation/phase-3.0.8-validation.md` section 6.9)
 
 **MR-13 Unsaved Changes dialog paths**
 - Area: Edit Dream
@@ -248,7 +256,7 @@ These expectations come from the November 2026 UI and are superseded. Do not tes
   and do not save.
 - Platform: iPhone (dev build)
 - Phase: current
-- Status: NOT RUN
+- Status: PASS (Phase 3.0.8.3, December 15, 2026; iPhone 17 Pro Max; owner-reported; evidence: `docs/validation/phase-3.0.8-validation.md` section 6.9)
 
 ### Delete
 
@@ -264,7 +272,7 @@ These expectations come from the November 2026 UI and are superseded. Do not tes
   their artwork and rarity, and the filters update.
 - Platform: iPhone (dev build)
 - Phase: current
-- Status: NOT RUN
+- Status: PASS (Phase 3.0.8.3, December 15, 2026; iPhone 17 Pro Max; owner-reported; evidence: `docs/validation/phase-3.0.8-validation.md` section 6.9)
 - Limitations: card numbers follow recording order and may renumber (current behaviour).
 
 **MR-15 A deleted dream stays deleted after relaunch**
@@ -277,7 +285,7 @@ These expectations come from the November 2026 UI and are superseded. Do not tes
 - Expected: the dream does not return.
 - Platform: iPhone (dev build)
 - Phase: current
-- Status: NOT RUN
+- Status: PASS (Phase 3.0.8.3, December 15, 2026; iPhone 17 Pro Max; owner-reported; evidence: `docs/validation/phase-3.0.8-validation.md` section 6.9)
 - Limitations: the formal storage-integration test is Phase 3.1.
 
 **MR-16 Deleting the last dream leaves an empty collection after relaunch**
@@ -290,7 +298,8 @@ These expectations come from the November 2026 UI and are superseded. Do not tes
 - Expected: the empty Garden and Collection states appear, and no samples come back.
 - Platform: iPhone (dev build)
 - Phase: current
-- Status: NOT RUN
+- Status: PASS (Phase 3.0.8.3, December 15, 2026; iPhone 17 Pro Max; owner-reported; evidence: `docs/validation/phase-3.0.8-validation.md` section 6.9)
+- Result note (3.0.8.3): how the "exactly one saved dream" precondition was set up was not recorded.
 - Limitations: automated storage proof is Phase 3.1 (HR-DEL-10a).
 
 ### Calendar and dates
@@ -311,7 +320,7 @@ These expectations come from the November 2026 UI and are superseded. Do not tes
 - Platform: iPhone (dev build)
 - Languages: English, Chinese
 - Phase: current
-- Status: NOT RUN
+- Status: PASS (Phase 3.0.8.3, December 15, 2026; iPhone 17 Pro Max; owner-reported; evidence: `docs/validation/phase-3.0.8-validation.md` section 6.9)
 
 **MR-18 Crossing midnight**
 - Area: dates
@@ -323,7 +332,8 @@ These expectations come from the November 2026 UI and are superseded. Do not tes
 - Expected: the untouched default date follows the new "yesterday". A chosen date is kept.
 - Platform: iPhone (dev build)
 - Phase: current
-- Status: NOT RUN
+- Status: PASS (Phase 3.0.8.3, December 15, 2026; iPhone 17 Pro Max; owner-reported; evidence: `docs/validation/phase-3.0.8-validation.md` section 6.9)
+- Result note (3.0.8.3): the method used to cross midnight (real midnight or a device clock change) was not recorded.
 - Limitations: needs device clock control.
 
 ### Language and typography
@@ -340,7 +350,7 @@ These expectations come from the November 2026 UI and are superseded. Do not tes
   - User content is shown as written.
 - Platform: iPhone (dev build)
 - Phase: current
-- Status: NOT RUN
+- Status: PASS (Phase 3.0.8.3, December 15, 2026; iPhone 17 Pro Max; owner-reported; evidence: `docs/validation/phase-3.0.8-validation.md` section 6.9)
 - Limitations: re-run the referenced checklist; its last full pass was 71/71 on Dec 2, 2026,
   before Phase 3.
 
@@ -355,7 +365,7 @@ These expectations come from the November 2026 UI and are superseded. Do not tes
   truncation regressions.
 - Platform: iPhone (dev build)
 - Phase: current
-- Status: NOT RUN
+- Status: PASS (Phase 3.0.8.3, December 15, 2026; iPhone 17 Pro Max; owner-reported; evidence: `docs/validation/phase-3.0.8-validation.md` section 6.9)
 
 ### Voice
 
@@ -371,7 +381,7 @@ These expectations come from the November 2026 UI and are superseded. Do not tes
 - Platform: iPhone (dev build)
 - Languages: English, Chinese UI
 - Phase: current
-- Status: NOT RUN
+- Status: PASS (Phase 3.0.8.3, December 15, 2026; iPhone 17 Pro Max; owner-reported; evidence: `docs/validation/phase-3.0.8-validation.md` section 6.9)
 
 **MR-22 Fresh-device model download, cancel and retry**
 - Area: voice
@@ -384,7 +394,9 @@ These expectations come from the November 2026 UI and are superseded. Do not tes
   recording keeps working without the model.
 - Platform: iPhone (dev build)
 - Phase: current, with model settings in Phase 3.3
-- Status: NOT RUN
+- Status: NOT RUN (Phase 3.0.8.3, December 15, 2026: not executed; the reason was not recorded.
+  Accepted by the owner as a validation exception for closing Phase 3.0.8, not a pass. Carried
+  forward to Phase 3.3, when safe model deletion and re-download exist)
 
 ## Future requirements (run when the phase is implemented)
 
@@ -506,11 +518,21 @@ These expectations come from the November 2026 UI and are superseded. Do not tes
 
 ## Summary
 
+As written in Phase 3.0.4.8, before any device run:
+
 | Group | Scenarios | NOT RUN | BLOCKED | DEFERRED |
 |---|---:|---:|---:|---:|
 | Current functionality (MR-01…MR-22) | 22 | 20 | 2 (MR-06, MR-07) | 0 |
 | Future requirements (MR-30…MR-38) | 9 | 0 | 0 | 9 (3.1: 4 · 3.2: 3 · 3.3: 1 · 3.4: 1) |
 | **Total** | **31** | **20** | **2** | **9** |
 
+After Phase 3.0.8.3 (December 15, 2026, owner-reported):
+
+| Group | Scenarios | PASS | FAIL | NOT RUN | BLOCKED | DEFERRED |
+|---|---:|---:|---:|---:|---:|---:|
+| Current functionality (MR-01…MR-22) | 22 | 19 | 0 | 1 (MR-22) | 2 (MR-06, MR-07) | 0 |
+| Future requirements (MR-30…MR-38) | 9 | 0 | 0 | 0 | 0 | 9 (3.1: 4 · 3.2: 3 · 3.3: 1 · 3.4: 1) |
+| **Total** | **31** | **19** | **0** | **1** | **2** | **9** |
+
 These manual scenarios are separate from the 189 historical checks and from the 461 automated
-tests. The counts are not interchangeable.
+tests (486 since Phase 3.0.6). The counts are not interchangeable.

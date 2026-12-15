@@ -2,19 +2,21 @@
 
 AI-powered dream journaling and Dream Card collection app. React Native + Expo (SDK 58.0.25 — do not upgrade or downgrade) + TypeScript + Expo Router. Tested on a physical iPhone through an Expo **development build** (`expo-dev-client`), compiled locally on a Mac.
 
-**Status (Dec 7, 2026):** `main` holds the accepted on-device Voice-to-Text MVP (Whisper Small Q5_1 via whisper.rn, on-demand verified model download, automatic English/Mandarin detection, offline OpenCC Simplified Chinese conversion), whole-app English / Simplified Chinese localization and the accepted Chinese typography, merged from `feature/voice-to-text` in Phase 2 (branch kept). Acceptance: 323/323 automated tests; Milestone 3.2 functional QA 71/71; Chinese chip QA 7/7; final Chinese typography QA 8/8; Phase 1 (Voice Lab removal) device regression 22/22; earlier Development Build migration 18/18. Not yet retested: fresh-device model download and download cancel/retry after the Voice Lab removal; Japanese transcription; old Voice Lab deep link. Next: Phase 3 production cleanup on `fix/production-cleanup` (planned only — model management, no seeded sample dreams, storage read-failure safety, legacy cleanup; do not start without approval). Roadmap and done list: `DEVELOPMENT_PLAN.md`.
+**Status (Dec 15, 2026):** `main` holds Phase 2 (Dec 7, 2026): the accepted on-device Voice-to-Text MVP (Whisper Small Q5_1 via whisper.rn, on-demand verified model download, automatic English/Mandarin detection, offline OpenCC Simplified Chinese conversion), whole-app English / Simplified Chinese localization and the accepted Chinese typography (323/323 automated tests then; Milestone 3.2 QA 71/71; Chinese QA 7/7 and 8/8; Phase 1 device regression 22/22). The branch `fix/production-cleanup` adds the **Phase 3.0 testing infrastructure** without changing application source or app configuration (the only dependency change is the Phase 3.0.2a lockfile security update of four transitive packages): 486 automated tests (110 suites, 23 files, 25 of them infrastructure tests), `npm run check`, GitHub Actions CI (Dream Oasis CI), historical regression archive (189 checks, 31 files). Phase 3.0.8 validation (Dec 15, 2026, owner-reported): macOS `npm run check` and Xcode development build passed; iPhone manual regression 19 PASS / 0 FAIL / 1 NOT RUN (MR-22); Release build smoke 7/7; approved by the owner with MR-22 as an accepted exception, final independent review pending (`docs/validation/phase-3.0.8-validation.md`). Still untested: fresh-device model download and download cancel/retry (MR-22, carried forward to Phase 3.3); Windows Metro/iPhone/debugger smoke check; Japanese transcription; old Voice Lab deep link. Phase 3.0.7a (Test Control Center) is deferred. Next: Phase 3.0.9 Dependency Security Review. The production cleanup (model management, no seeded sample dreams, storage read-failure safety, legacy cleanup) has **not started**; Phase 3.1 does not begin before 3.0.9 is reviewed, and never without approval. Roadmap and done list: `DEVELOPMENT_PLAN.md`.
 
 ## Workflow (hybrid, verified)
 | Where | Role |
 |---|---|
 | **Windows** | Primary development with Claude: edit code, `typecheck`, `lint`, run Metro. |
-| **GitHub** | The only sync between machines. Push from Windows, pull on the Mac. |
+| **GitHub** | The only sync between machines. Push from Windows, pull on the Mac. Runs CI (`.github/workflows/ci.yml`): `npm run check` on Linux and Windows, plus `npm audit --audit-level=high`. |
 | **macOS** (Xcode 27.2) | Local iOS compilation only: `npx expo run:ios --device` generates `ios/` locally and installs the development build. |
 | **iPhone** | Runs the development build and loads JavaScript from Metro (verified with Metro on Windows). |
 
 - Signing uses a free Apple **Personal Team**. No EAS cloud builds, no paid Apple Developer Program, no paid services.
 - Rebuild on the Mac only when native code changes (a native dependency, an `app.json` plugin/permission/identifier, or the Expo SDK). JavaScript/TypeScript changes only need Metro: reload the app.
 - Personal Team builds expire after 7 days; rebuild on the Mac to keep testing.
+- Node.js **22.13.0 or later on the 22 line** on every machine (locked Expo/React Native engines; strict test mode needs ≥ 22.10.0). CI uses 22.24.0. Install with `npm ci`, never a lockfile-rewriting `npm install`.
+- Expo may rewrite the local `tsconfig.json` during native builds or `expo start` (drops `.expo/types/**/*.ts` and `expo-env.d.ts` from `include`). Inspect `git diff -- tsconfig.json` first; restore (`git restore tsconfig.json`) only that known Expo rewrite, never a legitimate edit, and don't commit Expo's rewrite.
 
 ## Commands
 ```bash
@@ -23,11 +25,14 @@ npx expo start --go           # Metro for Expo Go (JS-only checks; no voice-to-t
 npm run tunnel       # expo start --tunnel (when LAN does not work)
 npm run typecheck    # tsc --noEmit
 npm run lint         # expo lint
-npm run test:voice   # voice logic tests (node:test, Node 22+, no extra dependencies)
+npm run check        # quality gate: typecheck, lint, lint:tests, lint:tools, full test suite in strict mode
+npm test             # all automated tests (tools/run-tests.cjs all; node:test, no extra dependencies)
+npm run test:voice   # one category: test:voice · test:i18n · test:dreams · test:storage · test:helpers · test:tools
+npm run lint:tests   # eslint tests --max-warnings 0 (lint:tools does the same for tools/)
 npx expo export --platform ios --output-dir <tmp>   # verifies the iOS bundle compiles
 npx expo run:ios --device     # macOS only: generate ios/, compile with Xcode, install on the iPhone
 ```
-Run `typecheck` and `lint` (and `test:voice` for anything under `src/voice/`, `src/i18n/`, `src/theme/cjk.ts`, card layout or date formatting) before declaring any task done.
+Run `npm run check` before declaring any task done (it includes typecheck, lint and every test category); use a category command such as `npm run test:voice` while working. Test commands, strict mode and CI: `tests/helpers/README.md`.
 
 ## Rules
 - **Never push to GitHub without the owner's explicit approval.** Develop on the designated feature branch; do not commit unless asked.
@@ -96,10 +101,20 @@ src/voice/            On-device speech: engine/ (SpeechEngine interface, Whisper
                       engine/serialEngine (one queue for all native work), flow/ (modelSetup, voiceFlow, sheetBinding),
                       ui/ (VoiceSheet, Waveform, waveformShape), transcript (clean/append), scriptConversion (OpenCC t2cn), preferences,
                       errors, runtime (shared instances)
-tests/voice/          node:test suites (`npm run test:voice`): voice, lifecycle, locale, i18n (keys, domain, dates, CJK, card layout),
-                      script conversion, production recognition settings, Whisper engine adapter (whisper-engine);
-                      register.js loads TS + `@/`
+tests/                node:test suites, one category per directory, run by tools/run-tests.cjs (`npm test`, `npm run test:<category>`):
+  voice/              voice, lifecycle, locale UI, script conversion, recognition settings, Whisper engine adapter (12 files)
+  i18n/               keys, domain labels, dates, CJK, card layout
+  dreams/             dates/calendar, moods, edit, delete, drafts, creation, card generation (7 files)
+  storage/            draft store with injected storage
+  helpers/            shared test utilities (register.js loads TS + `@/`, async, storage, errors, timezones, fakes) + their tests
+  tools/              runner and strict-mode regression tests (RT1–RT25)
+  fixtures/           fictional dream records
+tools/                run-tests.cjs (unified runner, `--strict`), strict-reporter.cjs (development only, not in the app)
+.github/workflows/ci.yml  Dream Oasis CI (Linux + Windows `npm run check`, dependency audit)
 docs/voice-recording-testing.md  iPhone procedure for the production voice recording MVP
+docs/historical-regression/  archived regression scripts (SHA256SUMS), check mapping, manual regression checklist (MR-xx)
+docs/validation/      Phase 3.0.8 validation record
+docs/dependency-security.md  dependency security reviews and accepted risks
 Dream-Oasis-UI-Prototype/  (only on branch prototype/night-garden-ui) approved HTML reference
 ```
 Import with the `@/` alias (maps to `src/`).

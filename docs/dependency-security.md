@@ -114,3 +114,35 @@ changes.
   with the app loaded on the iPhone and the debugger opened once.
 - macOS — `npm ci` and `npx expo run:ios --device` (exercises `@expo/spawn-async` /
   `cross-spawn`), followed by an app smoke test.
+
+**Status update (December 15, 2026, Phase 3.0.8):**
+- **macOS — done (owner-reported, Phase 3.0.8.2).**
+  - Mac: macOS 27.0, Apple silicon, Xcode 27.2, Node.js 22.23.5, npm 10.9.9.
+  - `npm ci`, `npm run check` (486 tests) and `npx expo run:ios --device` all passed, followed by
+    an app smoke test on the iPhone 17 Pro Max with existing data preserved.
+  - A Release build (`--configuration Release`, which runs the release bundling path that uses
+    `terser`) passed a 7-item smoke test.
+  - Details: `docs/validation/phase-3.0.8-validation.md`.
+- **Windows — partly done.**
+  - GitHub-hosted `windows-latest` runs `npm ci --no-audit` and `npm run check` (test commands,
+    `npm run lint` and `eslint tests --max-warnings 0` among them). It succeeded in runs
+    [48894840978](https://github.com/boyuy-666/Dream-Oasis/actions/runs/48894840978) and
+    [49643022641](https://github.com/boyuy-666/Dream-Oasis/actions/runs/49643022641).
+  - The owner validated `npm run check` on Windows in Phase 3.0.6.
+  - `npx expo start --dev-client` on Windows with the app loaded on the iPhone and the debugger
+    opened once is **not recorded** and stays pending, for the next Windows development session.
+
+## Current findings for Phase 3.0.9 (not remediated)
+
+`npm audit --audit-level=high --include=dev` (local and CI, December 11–15, 2026): 0 critical, 0
+high and 6 moderate findings. It exits 0, because only high and critical findings fail the CI
+audit job.
+- `minimatch` 10.2.6 via `@expo/fingerprint` → `expo`: the accepted risk above (GHSA-g3hv-75wg-m249,
+  GHSA-c859-jr93-m5j4). Counted as three entries: `minimatch`, `@expo/fingerprint`, `expo`.
+- **New:** `css-what` (GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff, moderate)
+  via `css-select` → `react-native-svg`. Three entries. npm offers only a breaking `--force`
+  change of `react-native-svg`.
+  - Not yet assessed and not accepted.
+  - Assessing it is Phase 3.0.9 work, together with the ESLint 9.39.5 status (above) and the
+    maintenance of the CI Node.js version (22.24.0) and the pinned GitHub Actions SHAs.
+- No `npm audit fix`, override or upgrade has been applied since Review 1.

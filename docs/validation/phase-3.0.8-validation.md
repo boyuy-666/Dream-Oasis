@@ -1,22 +1,42 @@
 # Phase 3.0.8 — Final infrastructure validation
 
 Single record for the Phase 3.0.8 validation of the Phase 3.0 testing infrastructure on
-`fix/production-cleanup`: the audit, the automated and CI evidence, and the macOS, native iOS
-and iPhone checks still to be run by the owner.
+`fix/production-cleanup`: the audit, the automated and CI evidence, and the macOS, native iOS,
+iPhone and Release build results reported by the owner.
 
 | Step | Scope | Status |
 |---|---|---|
-| 3.0.8.1 | Infrastructure audit and validation preparation (this document) | Complete (documentation accepted by the owner, Dec 2026) |
-| 3.0.8.2 | macOS automated validation and native iOS development build | NOT RUN |
-| 3.0.8.3 | iPhone manual regression (20 current scenarios) | NOT RUN |
-| 3.0.8.4 | Final validation report and documentation closure | NOT STARTED |
+| 3.0.8.1 | Infrastructure audit and validation preparation | Complete (documentation accepted by the owner, Dec 2026) |
+| 3.0.8.2 | macOS automated validation and native iOS development build | Complete: all checks PASS (owner-reported, Dec 15, 2026) |
+| 3.0.8.3 | iPhone manual regression (20 current scenarios) | Complete: 19 PASS, 0 FAIL, 1 NOT RUN (MR-22) (owner-reported, Dec 15, 2026) |
+| 3.0.8.4 | Final validation report and documentation closure (this revision) | Approved by the owner (Dec 15, 2026), with MR-22 as an accepted exception. Phase 3.0.8 closure remains subject to the final independent GitHub review |
 
 Rules for this document:
 - A result is filled in only from a real run, with date, machine or device, and build. Nothing
   below is marked PASS without that evidence.
+- macOS, Xcode, iPhone and Release build results (sections 5, 6 and 9) are **owner-reported**.
+  They were executed by the owner on the owner's Mac and iPhone; Claude did not execute them.
+  The owner supplied partial terminal output (quoted where used); complete logs were not supplied.
+  Where the owner did not supply a detail (iOS version, exact commit, method), it is written as
+  "not supplied" and is not filled in.
 - Linux, CI and simulated results never stand in for macOS, Xcode or iPhone results.
 - Phase 3.0.7a (Unified Test Control Center) is deferred by owner decision and is not part of
   this validation.
+
+## 0. Final result summary (3.0.8.4)
+
+| Area | Evidence | Result |
+|---|---|---|
+| Automated suite, Linux (Claude) | `npm run check`, Dec 15, 2026, at `89ab943` | 486 tests, 110 suites, 23 files, strict check passed |
+| Automated suite, CI (GitHub-hosted) | [run 48894840978](https://github.com/boyuy-666/Dream-Oasis/actions/runs/48894840978) (`89ab943`); [run 49643022641](https://github.com/boyuy-666/Dream-Oasis/actions/runs/49643022641) (`0aaf663`) | Linux and Windows quality checks and the security audit: success |
+| macOS automated validation (owner) | Section 5.9 | `npm ci`, `npm run check` (486 / 110 / 23), `test:tools`, native RT8: PASS |
+| Native iOS development build (owner) | Section 5.9 | Xcode build, iPhone install and launch, existing data kept: PASS |
+| iPhone manual regression (owner) | Section 6.9 | 19 PASS, 0 FAIL, 1 NOT RUN (MR-22, accepted exception); MR-06/MR-07 BLOCKED; MR-30…38 DEFERRED |
+| Release build smoke test (owner) | Section 9 | 7/7 PASS (the automatic launch by Xcode failed; the app itself ran) |
+
+Scenario execution coverage is 19 of the 20 current scenarios (95%); all 19 executed scenarios
+passed (100%). These figures count manual scenarios. They are not code coverage and do not prove
+that the app is free of defects.
 
 ## 1. Accepted baseline
 
@@ -31,9 +51,13 @@ Rules for this document:
 | CI | Dream Oasis CI, Node.js 22.24.0, npm 10.9.9 |
 | Accepted CI run | [run 48894840978](https://github.com/boyuy-666/Dream-Oasis/actions/runs/48894840978) on `89ab943` |
 
-The commit that the Mac and the iPhone validate is `89ab943` plus this documentation commit, if it
-is approved. Documentation-only commits do not change what is built. Record the exact commit in
-section 5.
+The branch head when the owner validated on the Mac and iPhone was `0aaf663` (Phase 3.0.8.1
+documentation). The owner did not supply the `git rev-parse HEAD` output from the Mac. Every
+commit from `main` (`4b7bf27`) to `0aaf663` has the same application source, `app.json` and
+`tsconfig.json`. That does not make the builds identical. Phase 3.0.2a (`5dbda31`) updated four
+transitive dependencies in `package-lock.json`, including `terser`, which takes part in release
+bundling. Identical source does not establish identical build artifacts. The commits after
+`5dbda31` change only tests, tools, npm scripts, CI and documentation.
 
 ## 2. Infrastructure audit (3.0.8.1)
 
@@ -139,6 +163,21 @@ Run on Dec 15, 2026, in a Linux container (Node.js 22.23.4, npm 10.9.9), at `89a
 
 The counts are acceptance baselines. They are not hard-coded into any check.
 
+**Reconciliation of the current baseline:**
+
+| Item | Count | What it is |
+|---|---:|---|
+| Automated tests | 486 | 323 from Phase 2 (all still present) + 138 recovered or new domain tests (Phase 3.0.3–3.0.4) + 25 infrastructure tests |
+| Suites | 110 | `describe` blocks across the 23 files |
+| Active test files | 23 | `tests/**/*.test.js` run by `npm test` |
+| Infrastructure tests | 25 | `tests/tools/run-tests.test.js` (RT1–RT25), included in the 486 |
+| Historical checks | 189 | Archived regression-script checks, mapped in `check-mapping.tsv` (not the same unit as tests) |
+| Archived files | 31 | Historical scripts in `docs/historical-regression/`, SHA256SUMS 31/31 |
+| Manual scenarios | 31 | `manual-regression-checklist.md` (20 current, 2 blocked, 9 deferred) |
+
+Test, check and scenario counts measure different things and cannot be added together. None of
+them is a code-coverage percentage or proof of defect-free behavior.
+
 ## 4. CI evidence (Phase 3.0.7, accepted)
 
 [Dream Oasis CI run 48894840978](https://github.com/boyuy-666/Dream-Oasis/actions/runs/48894840978).
@@ -155,7 +194,8 @@ The owner accepted this run after independent review.
 
 ## 5. macOS automated validation and native iOS build (3.0.8.2)
 
-For the owner's Intel MacBook and connected iPhone. The steps follow the accepted workflow in
+For the owner's Mac and connected iPhone. (The 3.0.8.1 draft assumed an Intel MacBook; the
+validation Mac is Apple silicon, `arm64`; see 5.9.) The steps follow the accepted workflow in
 `README.md` ("macOS — build and install on the iPhone"). The Mac compiles; Metro can run on the
 Mac or on Windows.
 
@@ -232,11 +272,11 @@ recommended**, the same as CI. The reasons:
 - Strict mode needs 22.10.0 or later.
 - 22.24.0 is the current Node.js 22 security release used by CI.
 
-If `node -v` is older, update Node.js 22 with the installer you used before. Note that
-`README.md` still says "Node 20+", which is out of date for the current lockfile; this is
-recorded as a documentation follow-up.
+If `node -v` is older, update Node.js 22 with the installer you used before. (`README.md` now
+states the same requirement.)
 
-`uname -m` should print `x86_64` on the Intel MacBook.
+`uname -m` prints `arm64` on an Apple silicon Mac and `x86_64` on an Intel Mac. Both are
+supported by this workflow; record which one was used.
 
 ### 5.3 Dependencies
 
@@ -379,24 +419,52 @@ A rebuild is also needed whenever the 7-day Personal Team build expires.
     Then confirm the launch check in section 5.7 again.
   - This is not a production or App Store release validation.
 
-### 5.9 Evidence (3.0.8.2)
+### 5.9 Evidence (3.0.8.2) — owner-reported, December 15, 2026
 
-| Check | Result | Date | Evidence (versions, output summary) |
+Environment (as reported by the owner):
+
+| Item | Value |
+|---|---|
+| macOS | 27.0 (26A8425) |
+| Architecture | `arm64` (Apple silicon) |
+| Xcode | 27.2 (27B52), path `/Applications/Xcode.app/Contents/Developer` |
+| Node.js / npm | 22.23.5 / 10.9.9 (meets the 22.13.0 minimum; CI uses 22.24.0) |
+| CocoaPods | 1.17.0 |
+| Device | iPhone 17 Pro Max (iOS version not supplied) |
+| Bundle identifier | `com.dreamoasis.app` |
+
+| Check | Result | Evidence |
+|---|---|---|
+| Commit (`git rev-parse HEAD`) | Not supplied | Branch head at the time: `0aaf663`; same application source and app configuration as `main`, with the 3.0.2a lockfile update (section 1) |
+| Clean working tree before and after `npm ci` | Not supplied separately | See 5.10: Expo rewrote the local `tsconfig.json`; the owner inspected and restored the tracked file |
+| macOS / CPU / Xcode / CocoaPods versions | Recorded | Table above |
+| Node.js / npm versions | Recorded | Table above |
+| `npm ci` | PASS | Owner-confirmed |
+| `npm run check` (486 / 110 / 23, strict pass) | PASS | Owner-confirmed: 486 tests, 110 suites, 23 files |
+| `npm run test:tools` (25/25) | PASS | Owner-confirmed |
+| RT8 native diagnostic on macOS | PASS | Owner-confirmed native file symbolic link verification |
+| Pre-install checks (bundle identifier, signing team, data preserved) | PASS | Bundle identifier `com.dreamoasis.app` unchanged; automatic signing with the Personal Team checked in the Xcode workspace (5.10) |
+| Local `ios/` reused or generated | Not supplied | An Xcode workspace existed when signing was checked; whether it was newly generated or reused was not reported |
+| `npx expo run:ios --device` build and install | PASS | After the signing check in 5.10 (the first attempt failed) |
+| App launch with existing data | PASS | Owner-confirmed: launch and Metro connection; existing dreams and settings preserved |
+| Recommended release smoke check (Release build) | PASS 7/7 | Section 9 |
+| Development build restored after the release check | Owner-acknowledged | Exact restoration output and final `git status` not supplied |
+
+The results above are the owner's statements. The owner supplied partial terminal output: the
+xcodebuild exit code 65 and its provisioning message, the CoreDeviceError 4000 message and
+Expo's `tsconfig.json` update message. Complete terminal logs were not supplied.
+
+### 5.10 Issues encountered during validation (resolved, environment)
+
+None of these is an application defect. They are recorded as tooling or device-environment
+behavior.
+
+| Issue | What happened | Resolution | Status |
 |---|---|---|---|
-| Commit (`git rev-parse HEAD`) | NOT RUN | | |
-| Clean working tree before and after `npm ci` | NOT RUN | | |
-| macOS / CPU / Xcode / CocoaPods versions | NOT RUN | | |
-| Node.js / npm versions | NOT RUN | | |
-| `npm ci` | NOT RUN | | |
-| `npm run check` (486 / 110 / 23, strict pass) | NOT RUN | | |
-| `npm run test:tools` (25/25) | NOT RUN | | |
-| RT8 native diagnostic on macOS | NOT RUN | | |
-| Pre-install checks (bundle identifier, signing team, data preserved) | NOT RUN | | |
-| Local `ios/` reused or generated (which one) | NOT RUN | | |
-| `npx expo run:ios --device` build and install | NOT RUN | | |
-| App launch with existing data | NOT RUN | | |
-| Recommended release smoke check (Release build) | NOT RUN | | |
-| Development build restored after the release check | NOT RUN | | |
+| Xcode signing | The first development build failed with xcodebuild exit code 65: no provisioning profile found for `com.dreamoasis.app` | The owner opened the existing Xcode workspace and checked automatic signing, the Personal Team and the unchanged bundle identifier; the next build and installation succeeded | Resolved. The exact cause of the provisioning failure was not determined |
+| Developer trust | The installed development build first required developer trust on the iPhone | The owner trusted the developer on the device; the app then connected to Metro | Resolved (expected for a Personal Team build) |
+| Expo rewrites `tsconfig.json` | During native builds or startup, Expo repeatedly modified the local `tsconfig.json`: it reformatted the `paths` array and removed `.expo/types/**/*.ts` and `expo-env.d.ts` from `include`. The Release build logged again that Expo updated the `include` property | The owner inspected the change and restored the tracked file each time; subsequent validation succeeded | Known local tooling behavior. The committed `tsconfig.json` is unchanged and kept; no workaround in this phase. After a native build or `expo start`, inspect the change with `git diff -- tsconfig.json`. Restore the file (`git restore tsconfig.json`) only if the diff consists solely of the known Expo rewrite above; keep any legitimate configuration edit |
+| Release build automatic launch | `npx expo run:ios --device --configuration Release` installed the app, but the automatic launch failed with CoreDeviceError 4000 (required XPC connection to remoteService unavailable) | The owner launched the installed app manually; it ran normally | Device-launch tooling error, not an app failure (section 9) |
 
 ## 6. iPhone manual regression (3.0.8.3)
 
@@ -667,85 +735,132 @@ Also still untested on the device since Phase 1, outside the 20 scenarios:
 
 Record them separately if they are run.
 
-### 6.9 Evidence (3.0.8.3)
+### 6.9 Evidence (3.0.8.3) — owner-reported, December 15, 2026
 
-Device: ____ · iOS: ____ · Build: Debug, commit ____ · Date: ____ · Tester: owner
+Device: iPhone 17 Pro Max · iOS: not supplied · Build: the development build installed in 3.0.8.2
+(the owner did not record the configuration per scenario) · Date: December 15, 2026 · Tester:
+owner
 
-MR-16, MR-18 and MR-22 are never marked PASS without an actual execution. If their safe
-preconditions are unavailable, record NOT RUN with the reason. The scenario then stays an open
-validation requirement for a later device session (a test device, a real midnight crossing, or the
-Phase 3.3 model settings).
+Results are reported per scenario. The scenarios list their language requirements (column
+"Languages"); per-language sub-results were not itemized separately. This was not a repetition of
+the historical 71-item bilingual Milestone 3.2 checklist.
 
-Status values:
-- **PASS** or **FAIL**, each with a note;
-- **NOT RUN**, with the reason;
-- **BLOCKED**.
+| ID | Group | Languages (checklist) | Status | Notes |
+|---|---|---|---|---|
+| MR-01 | Record and drafts | English, Chinese | PASS | |
+| MR-02 | Record and drafts | English | PASS | |
+| MR-03 | Record and drafts | English | PASS | |
+| MR-08 | Record and drafts | English, Chinese | PASS | |
+| MR-04 | Record and drafts | English, Chinese | PASS | |
+| MR-05 | Record and drafts | English | PASS | |
+| MR-09 | Mood selection | English, Chinese | PASS | |
+| MR-10 | Mood selection | English, Chinese | PASS | |
+| MR-11 | Edit and delete | English | PASS | |
+| MR-12 | Edit and delete | English, Chinese | PASS | |
+| MR-13 | Edit and delete | English | PASS | |
+| MR-14 | Edit and delete | English | PASS | |
+| MR-15 | Edit and delete | English | PASS | |
+| MR-16 | Edit and delete | English | PASS | How the "exactly one dream" precondition was set up was not supplied |
+| MR-17 | Calendar and dates | English, Chinese | PASS | |
+| MR-18 | Calendar and dates | English | PASS | The method used to cross midnight (real midnight or a clock change) was not supplied |
+| MR-19 | Language and typography | English ↔ Chinese | PASS | |
+| MR-20 | Language and typography | Chinese UI | PASS | |
+| MR-21 | Voice | English, Chinese UI | PASS | |
+| MR-22 | Voice | English | **NOT RUN** | Reason not supplied by the owner. Accepted validation exception for closing Phase 3.0.8 (owner decision), carried forward to Phase 3.3 (Voice Model Management), when safe model deletion and re-download exist. Not a pass |
+| MR-06, MR-07 | — | — | BLOCKED | 6.8 |
+| MR-30…MR-38 | — | — | DEFERRED | 6.8 |
 
-| ID | Group | EN | ZH | Status | Notes |
-|---|---|---|---|---|---|
-| MR-01 | Record and drafts | ☐ | ☐ | NOT RUN | |
-| MR-02 | Record and drafts | ☐ | — | NOT RUN | |
-| MR-03 | Record and drafts | ☐ | — | NOT RUN | |
-| MR-08 | Record and drafts | ☐ | ☐ | NOT RUN | |
-| MR-04 | Record and drafts | ☐ | ☐ | NOT RUN | |
-| MR-05 | Record and drafts | ☐ | — | NOT RUN | |
-| MR-09 | Mood selection | ☐ | ☐ | NOT RUN | |
-| MR-10 | Mood selection | ☐ | ☐ | NOT RUN | |
-| MR-11 | Edit and delete | ☐ | — | NOT RUN | |
-| MR-12 | Edit and delete | ☐ | ☐ | NOT RUN | |
-| MR-13 | Edit and delete | ☐ | — | NOT RUN | |
-| MR-14 | Edit and delete | ☐ | — | NOT RUN | |
-| MR-15 | Edit and delete | ☐ | — | NOT RUN | |
-| MR-16 | Edit and delete | ☐ | — | NOT RUN | safety rule 6.4 |
-| MR-17 | Calendar and dates | ☐ | ☐ | NOT RUN | |
-| MR-18 | Calendar and dates | ☐ | — | NOT RUN | safety rule 6.5 |
-| MR-19 | Language and typography | ☐ | ☐ | NOT RUN | both languages by design |
-| MR-20 | Language and typography | — | ☐ | NOT RUN | |
-| MR-21 | Voice | ☐ | ☐ (UI) | NOT RUN | |
-| MR-22 | Voice | ☐ | — | NOT RUN | safety rule 6.7 |
-| MR-06, MR-07 | — | | | BLOCKED | 6.8 |
+| Summary | Count |
+|---|---:|
+| PASS | 19 |
+| FAIL | 0 |
+| NOT RUN | 1 (MR-22, accepted exception) |
+| Executed / current scenarios | 19 / 20 (95%) |
+| Pass rate among executed | 19 / 19 (100%) |
+| BLOCKED | 2 (MR-06, MR-07) |
+| DEFERRED | 9 (MR-30…MR-38) |
+| **Total accounted for** | **31** |
 
-Cleanup at the end:
-- `TEST 3.0.8` dreams deleted;
-- the draft slot is empty, or holds the owner's own draft;
-- the language is restored;
-- the device clock is on Set Automatically.
+The section 6.1 safety rules were the guidance for this session. Whether each cleanup step
+(`TEST 3.0.8` dreams deleted, draft slot, language, clock) was completed was not reported
+separately.
 
 ## 7. Known limitations
 
 - **Native coverage:** CI and the automated tests cover TypeScript, lint and Node.js domain logic
   only. They do not cover native code, UI, AsyncStorage on a device, the Whisper engine or
-  end-to-end flows. Those rely on 3.0.8.2 and 3.0.8.3.
+  end-to-end flows. Those were checked manually in 3.0.8.2, 3.0.8.3 and the Release smoke test,
+  which are scenario checks, not exhaustive tests.
+- **Owner-reported evidence:** the macOS, Xcode, iPhone and Release results are the owner's
+  reports. Partial terminal output was supplied (5.9); complete logs, the iOS version, the exact
+  Mac commit and per-language sub-results were not (sections 5.9, 6.9).
+- **Open validation items:**
+  - MR-22 (fresh-device model download, cancel and retry): NOT RUN, reason not supplied.
+    Accepted as a validation exception for closing Phase 3.0.8 and carried forward to Phase 3.3
+    (Voice Model Management). This is not a pass.
+  - Japanese transcription and the old `dreamoasis://dev/voice-lab` deep link: not yet tested on
+    the device.
+  - Windows: Metro (`npx expo start --dev-client`), the physical iPhone connection and the
+    debugger smoke check are pending. They can be done in the next Windows development session.
+  - MR-06/MR-07 BLOCKED; MR-30…38 DEFERRED to their phases.
 - **Windows file symbolic links:** the hosted Windows runner ran RT8 natively. The Windows EPERM
   fallback path is covered by RT19–RT21 (simulated); no hosted run has exercised it.
 - **Test inventory:** strict mode does not prove that every earlier test still exists. A reviewed
   test-inventory baseline is not automated.
 - **Phase 3.1+ work:** the manual checklist depends on behavior that changes later. Samples are
   still seeded on a fresh install (Phase 3.2), and storage-failure handling is Phase 3.1.
-- **Phase 3.0.9 security review (not remediated here):**
+- **Phase 3.0.9 security review (pending; not remediated here):**
   - `minimatch` and `css-what` moderate findings;
   - the `eslint@9.39.5` support-status warning;
   - Node.js 22 and pinned action version maintenance.
+- **Local tooling:** Expo rewrites the local `tsconfig.json` during native builds (5.10). After a
+  build, inspect `git diff -- tsconfig.json` and restore only the known unintended Expo change.
 - **Local native projects:** Git and GitHub comparisons cover tracked files only. The owner's
   local `ios/` folder has not been independently verified.
-- **Documentation follow-ups (for the final infrastructure documentation review, 3.0.8.4; not in
-  this step's scope):**
-  - `README.md` still says "Node 20+". The lockfile now needs Node.js 22.13.0 or later.
-  - `CLAUDE.md` still describes the Dec 7 status and the `test:voice`-era test commands.
+- **Release build:** the smoke test is a local Release configuration on one device. It is not
+  TestFlight, App Store or production distribution acceptance.
 
-## 8. Remaining acceptance requirements (3.0.8.4)
+## 8. Acceptance status (3.0.8.4)
 
-Phase 3.0.8 can be closed only when all of these hold:
-1. Section 5.9 is filled from a real Mac run:
-   - `npm run check` 486/486, strict check passed;
-   - `test:tools` 25/25, with RT8 native;
-   - a development build installed and launched on the iPhone.
-2. Section 6.9 is filled from a real device session:
-   - every runnable scenario is PASS, or has a reviewed FAIL disposition;
-   - every NOT RUN has a reason;
-   - MR-06 and MR-07 stay BLOCKED.
-3. Any failure is reported and decided separately. No repair is made inside this phase without
-   approval.
-4. The `docs/dependency-security.md` pending macOS items (`npm ci`, `npx expo run:ios --device`,
-   smoke test) are recorded from 3.0.8.2.
-5. An independent review and owner acceptance of the final report (3.0.8.4).
+| Requirement | Status |
+|---|---|
+| 1. Section 5.9 filled from a real Mac run (`npm run check` 486/486 strict, `test:tools` 25/25 with native RT8, development build installed and launched) | Met (owner-reported) |
+| 2. Section 6.9 filled from a real device session: runnable scenarios PASS or with a reviewed FAIL disposition; MR-06 and MR-07 stay BLOCKED | Met: 19 PASS, 0 FAIL, BLOCKED kept |
+| 2a. Every NOT RUN has a reason | **Accepted exception:** MR-22 is NOT RUN and no reason was supplied. The owner accepted it as a validation exception for closing Phase 3.0.8 and carried it forward to Phase 3.3. This is an acceptance decision, not evidence that MR-22 passed |
+| 3. Failures reported and decided separately; no repair inside this phase | Met: no application failure; the environment issues (5.10) were resolved without code changes |
+| 4. `docs/dependency-security.md` pending macOS items recorded | Met: `npm ci`, `npx expo run:ios --device` and the app smoke test are recorded there |
+| 5. Independent review and owner acceptance of this report | Owner approval given (Dec 15, 2026); **final independent GitHub review pending** |
+
+Phase 3.0.8 closure is approved by the owner with the MR-22 exception, subject to the final
+independent GitHub review. Phase 3.0.9
+(Dependency Security Review) follows and is pending; Phase 3.1 production development does not
+start until 3.0.9 has been reviewed.
+
+## 9. Release build smoke test — owner-reported, December 15, 2026
+
+Command run by the owner:
+```bash
+npx expo run:ios --device --configuration Release
+```
+- **Build and install:** the Release build installed successfully on the iPhone 17 Pro Max.
+- **Automatic launch:** failed with CoreDeviceError 4000 ("required XPC connection to
+  remoteService unavailable"). This is the device-launch step of the tooling, not the app.
+- **Manual launch:** the owner then opened the installed app on the iPhone; it ran normally.
+
+| # | Smoke check | Result |
+|---|---|---|
+| 1 | Independent launch without Metro | PASS |
+| 2 | Existing dream data and cards preserved | PASS |
+| 3 | Creating and saving a test dream | PASS |
+| 4 | Persistence after force-quit and relaunch | PASS |
+| 5 | English and Simplified Chinese switching | PASS |
+| 6 | On-device Whisper recording and transcription | PASS |
+| 7 | No developer menu or diagnostic screen | PASS |
+| | **Total** | **7/7 PASS** |
+
+- During the Release build, Expo logged again that it updated the `include` property of
+  `tsconfig.json` (5.10).
+- **Development build restored afterwards:** acknowledged by the owner. The restoration terminal
+  output and the final `git status` were not supplied.
+- This is a local Release configuration smoke test. It is not TestFlight, App Store or production
+  release acceptance.
