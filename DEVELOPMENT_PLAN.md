@@ -431,9 +431,10 @@ Known limitations at the merge (not marked as passed):
 **Phase 3 — production cleanup (branch `fix/production-cleanup`)**
 Separate from the roadmap's “Phase 3 — Dream Cards & AI” below. Status (Dec 15, 2026): the Phase 3.0
 testing infrastructure below is on this branch (3.0.1–3.0.8 complete; 3.0.9 reviewed, documentation
-awaiting independent review; 3.0.7a deferred). The production changes A–D are **planned only and not
-started**; no application code has changed since Phase 2. The next production phase is **Phase 3.1
-— Dream Storage Safety** (item C below; detailed acceptance criteria in
+awaiting independent review; 3.0.7a deferred). **Phase 3.1 — Dream Storage Safety** (item C) is in
+progress: 3.1.1 audit accepted; 3.1.2–3.1.3 implemented and committed for review (Dec 16, 2026), not yet accepted (see the
+Phase 3.1 block below). The other production changes (A, B, D) are planned only and not started.
+Phase 3.1 is the current production phase (item C below; detailed acceptance criteria in
 `docs/historical-regression/final-regression-report.md`, section 11). It starts only with owner
 approval.
 - A. Voice model management under Profile › Settings: download status and storage used; manual
@@ -699,6 +700,42 @@ the Phase 3.0.9 documentation.
   - the security reassessment triggers above.
 - Phase 3.0.7a stays deferred and optional.
 - **Next production phase:** Phase 3.1 — Dream Storage Safety (item C), only with owner approval.
+
+**Phase 3.1 — Dream Storage Safety (in progress).**
+- 3.1.1 — Storage architecture and risk audit: **accepted** (read-only; confirmed defect D1: a
+  failed or unparsable load showed samples and the next change overwrote the stored collection).
+- 3.1.2–3.1.3 — Dream store extraction and safe initialization: **implemented Dec 16, 2026;
+  committed for independent code review; not yet accepted**.
+  - `src/utils/dreamStore.ts` (`createDreamStore`, React-free, injected storage, same key and
+    format). It keeps the ordered change queue, the create and delete in-flight guards, `draftId`
+    idempotency and persistence before state. `DreamsContext` is now its React adapter (one
+    app-wide store, like `draftStore`).
+  - Loading:
+    - only `null` is a missing key; the first-launch samples are written before the app opens,
+      and a failed write fails the load;
+    - a stored `[]` stays an empty collection;
+    - an empty string, malformed JSON, non-array JSON, a structurally unusable record (whole load,
+      never filtered) or a rejected read all give `failed`: no samples, nothing written, storage
+      untouched.
+  - Changes (create, edit, delete) and stale-draft checks are refused in the store unless `ready`.
+  - Retry reads again: overlapping calls share one read, and a `ready` store is never re-read.
+  - Root layout: the splash hides into a localized error screen (`StorageErrorScreen`, English and
+    Simplified Chinese) with Retry. No route is mounted until the dreams are loaded.
+  - Tests: `tests/storage/dream-store.test.js`, PS1–PS23 (29 tests), including HR-EDIT-07 and
+    HR-DEL-10a. These run against the production module with `controllableStorage` (an injected
+    failure never changes stored data, so partial native writes are not modelled).
+  - Not device-validated yet.
+  - Known limitation: a storage read that never settles keeps the splash up indefinitely. There is
+    no timeout; this is for later review.
+- Carried forward:
+  - 3.1.4: full record validation and non-destructive recovery (invalid `details`, rarity values,
+    dates and moods), Unknown Date, duplicate ids;
+  - 3.1.5: draft read Retry, the multiple-backup design, `kept` and failed cleanup;
+  - permanent-save and draft reconciliation: the Record save flow calls `draft.flush()` without
+    awaiting it (`record.tsx`), to be investigated there;
+  - 3.1.6: motif and mood integrity;
+  - HR-EDIT-07 and HR-DEL-10a now have active tests, but `check-mapping.tsv` still lists them as
+    deferred; updating the historical mapping needs owner approval.
 
 Later: long recordings (towards 10 minutes) · unconfirmed transcript recovery · performance testing.
 

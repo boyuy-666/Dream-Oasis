@@ -10,6 +10,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import React, { useEffect, useState } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { StorageErrorScreen } from '@/components/ui';
 import { loadLocale } from '@/i18n/localeStore';
 import { DreamsProvider, useDreams } from '@/store/DreamsContext';
 import { colors } from '@/theme';
@@ -25,7 +26,7 @@ function Shell() {
     InstrumentSans_600SemiBold,
     InstrumentSans_700Bold,
   });
-  const { ready } = useDreams();
+  const { status, loadFailed, retry } = useDreams();
   // The saved language is read before the splash hides, so the first frame is already in it.
   const [localeReady, setLocaleReady] = useState(false);
   useEffect(() => {
@@ -33,13 +34,18 @@ function Shell() {
     loadLocale().finally(() => { if (alive) setLocaleReady(true); });
     return () => { alive = false; };
   }, []);
-  const done = (fontsLoaded || !!fontError) && ready && localeReady;
+  // Dreams are settled once loaded or failed; a Retry after a failure keeps the error screen up.
+  const dreamsSettled = status !== 'loading' || loadFailed;
+  const done = (fontsLoaded || !!fontError) && dreamsSettled && localeReady;
 
   useEffect(() => {
     if (done) SplashScreen.hideAsync().catch(() => {});
   }, [done]);
 
   if (!done) return null;
+  // Stored dreams could not be loaded: no route is mounted (direct links included), nothing is
+  // written, and Retry reads storage again.
+  if (status !== 'ready') return <StorageErrorScreen retrying={status === 'loading'} onRetry={retry} />;
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
       <Stack.Screen name="(tabs)" />

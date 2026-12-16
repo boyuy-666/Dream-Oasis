@@ -18,6 +18,12 @@ export const en = {
     no: 'No',
     goBack: 'Go back',
   },
+  storage: {
+    loadFailedTitle: 'Your dream journal could not be opened',
+    loadFailedBody: 'Dream Oasis could not access the dreams stored on this iPhone. Nothing was changed or deleted. Try again in a moment. If it keeps happening, close and reopen the app.',
+    retry: 'Try again',
+    retrying: 'Trying again…',
+  },
   nav: {
     garden: 'Garden',
     record: 'Record',

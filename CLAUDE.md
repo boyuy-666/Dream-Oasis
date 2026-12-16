@@ -95,10 +95,13 @@ src/components/card/  DreamCard (size-aware, rarity treatments), cardLayout (tit
 src/components/navigation/TabBar.tsx  custom tab bar (hidden on Record)
 src/theme/            colors, typography, spacing tokens, cjk (CJK typography)
 src/data/             types, moods (18 emotions; 5 visible + 13 under More), dreamForm, sample dreams
-src/store/            DreamsContext (AsyncStorage key `dream-oasis:dreams:v1` — never change; ordered
+src/store/            DreamsContext (React adapter for utils/dreamStore: status loading/ready/failed, retry;
+                      AsyncStorage key `dream-oasis:dreams:v1` — never change; ordered
                       read-modify-write queue; addDream resolves only after storage accepts the record)
                       useDreamDraft (Record auto-save/recovery; key `dream-oasis:new-dream-draft:v1`)
-src/utils/            generateCard (rarity/content logic), dreamCreate (validated, draftId-idempotent creation),
+src/utils/            dreamStore (permanent dreams: safe load — only null is missing, unreadable data fails without
+                      writing; changes only when ready; ordered queue), generateCard (rarity/content logic),
+                      dreamCreate (validated, draftId-idempotent creation),
                       dreamDraft + draftStore (draft schema, parsing, ordered draft writes), dreamEdit, dreamDelete,
                       moodSelection (1–3 ordered moods, legacy `mood` support), dreamDates (calendar days), dreamView, stats, dates
 src/i18n/             locale + localeStore (app language), messages/ (en, zh-Hans typed catalogues), useI18n, useMessageState,
@@ -128,6 +131,7 @@ Import with the `@/` alias (maps to `src/`).
 
 ## Data rules
 - Stored dreams are never rewritten. Card display fields (motif, card number, element/emotion labels) are derived in `utils/dreamView.ts`.
+- Dream storage loading (`utils/dreamStore.ts`): only `null` from `getItem` is a missing key. Never treat a failed read, an empty string, malformed or non-array JSON or an unusable record as missing, never show samples in its place, and never write samples or a filtered list over it. Changes are allowed only when the store is `ready`.
 - New optional fields (`title`, `details`) are additive; keep older records valid.
 - `generateCard` owns rarity and generated content — UI work must not change it.
 - An unfinished new dream is a local draft only (never a Dream, card or rarity roll). A saved dream keeps its `draftId`, so a retried or interrupted save never duplicates or re-rolls.

@@ -13,6 +13,12 @@ export const zhHans: Messages = {
     no: '否',
     goBack: '返回',
   },
+  storage: {
+    loadFailedTitle: '无法打开你的梦境日记',
+    loadFailedBody: 'Dream Oasis 暂时无法读取保存在这台 iPhone 上的梦境，所有内容都没有被修改或删除。请稍后重试；如果问题持续，请关闭并重新打开应用。',
+    retry: '重试',
+    retrying: '正在重试…',
+  },
   nav: {
     garden: '花园',
     record: '记录',

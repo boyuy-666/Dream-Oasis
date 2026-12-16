@@ -16,6 +16,7 @@ export * from './Screen';
 export * from './RecordExitDraftDialog';
 export * from './Segmented';
 export * from './StatTile';
+export * from './StorageErrorScreen';
 export * from './TextField';
 export * from './UnsavedChangesDialog';
 export * from './LanguageSheet';
