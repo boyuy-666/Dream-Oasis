@@ -94,3 +94,75 @@ describe('Editing dates', () => {
     assert.deepEqual(corrected.card, UNKNOWN.card, 'card and rarity unchanged');
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+// Date-integrity follow-up (Phase 3.1.4): JavaScript's Date parser accepts and silently
+// normalizes values no Dream Oasis version ever wrote (2026-02-30T… becomes March 2, "0"
+// becomes 2000). A stored createdAt counts as a timestamp only in the exact form every version
+// wrote (Date#toISOString: YYYY-MM-DDTHH:mm:ss.sssZ) and only if it is a real instant.
+// ---------------------------------------------------------------------------------------------
+
+describe('Strict timestamp validation (date-integrity follow-up)', () => {
+  const { localDateKeyFromISO } = D;
+  const normalizedByDate = ['2026-02-30T10:00:00.000Z', '2026-02-30', '0', '2026-04-31T00:00:00.000Z', '2026-13-01T00:00:00.000Z',
+    '2026-11-17T24:00:00.000Z', '2026-11-17T10:60:00.000Z', '2023-02-29T12:00:00.000Z', 'December 1, 2026', '1700000000000',
+    '2026-11-17', '2026-11-17T10:00:00Z', '2026-11-17T10:00:00.000+01:00', ' 2026-11-17T10:00:00.000Z', '2026-11-17T10:00:00.000z'];
+
+  test('UD8 impossible dates and strings that Date parsing would silently accept or normalize are not timestamps', () => {
+    for (const bad of normalizedByDate) {
+      assert.equal(isValidTimestamp(bad), false, JSON.stringify(bad));
+      assert.equal(localDateKeyFromISO(bad), null, `${JSON.stringify(bad)}: no local day`);
+    }
+  });
+
+  test('UD9 every timestamp a Dream Oasis version wrote is accepted, including leap days, with its local day', () => {
+    for (const ok of ['2023-11-14T22:13:20.000Z', '2024-02-29T12:00:00.000Z', '2000-02-29T00:00:00.000Z', new Date().toISOString(), localISO(2026, 3, 8, 23, 59)]) {
+      assert.equal(isValidTimestamp(ok), true, ok);
+    }
+    assert.equal(localDateKeyFromISO(localISO(2026, 11, 17, 0, 15)), '2026-11-17', 'local day, not the UTC date');
+    assert.equal(localDateKeyFromISO(localISO(2026, 3, 8, 23, 59)), '2026-03-08');
+    assert.equal(localDateKeyFromISO(localISO(2024, 2, 29, 23, 30)), '2024-02-29', 'leap day kept');
+  });
+
+  test('UD10 a normalizable createdAt never becomes an effective date: Unknown Date, stored value unchanged', () => {
+    const d = makeDream({ id: 'feb30', createdAt: '2026-02-30T10:00:00.000Z', dreamDate: undefined });
+    assert.equal(D.effectiveDreamDate(d), null, 'not March 2');
+    assert.equal(D.effectiveDreamDate(makeDream({ id: 'zero', createdAt: '0', dreamDate: undefined })), null, 'not January 1, 2000');
+    assert.deepEqual([...D.groupByDreamDate([d]).keys()], [], 'no calendar entry');
+    assert.equal(d.createdAt, '2026-02-30T10:00:00.000Z');
+    assert.equal(D.effectiveDreamDate(makeDream({ id: 'kept', createdAt: '2026-02-30T10:00:00.000Z', dreamDate: '2026-02-28' })), '2026-02-28',
+      'a valid stored dreamDate still wins');
+  });
+
+  test('UD11 normalizable timestamps are not counted by the existing date statistics', () => {
+    const now = new Date(2026, 2, 3, 12); // 3 March 2026: "2026-02-30" would normalize to 2 March
+    const valid = [makeDream({ id: 'v', createdAt: localISO(2026, 3, 3, 8) })];
+    const bogus = [makeDream({ id: 'feb30', createdAt: '2026-02-30T10:00:00.000Z' })];
+    const base = dreamStats(valid, now);
+    const withBogus = dreamStats([...valid, ...bogus], now);
+    assert.equal(withBogus.total, 2, 'the record still counts as a dream');
+    assert.equal(withBogus.thisWeek, base.thisWeek, 'not counted this week');
+    assert.equal(withBogus.streak, base.streak, 'no invented streak day');
+    assert.deepEqual(withBogus.week, base.week);
+  });
+});
+
+describe('Date picker confirmation rule (date-integrity follow-up)', () => {
+  test('UD12 only an explicit, valid, non-future selection can be confirmed; nothing is substituted', () => {
+    const now = new Date(2026, 10, 20, 12);
+    assert.equal(D.confirmableDate(null, now), null, 'no selection: nothing to confirm');
+    assert.equal(D.confirmableDate('2026-11-21', now), null, 'tomorrow is refused, not replaced by today');
+    assert.equal(D.confirmableDate('2026-02-30', now), null, 'an impossible date is refused');
+    assert.equal(D.confirmableDate('garbage', now), null);
+    assert.equal(D.confirmableDate('2026-11-20', now), '2026-11-20', 'today is allowed');
+    assert.equal(D.confirmableDate('2024-02-29', now), '2024-02-29');
+  });
+
+  test('UD13 the picker opens with a selection only for a valid, selectable existing date', () => {
+    const now = new Date(2026, 10, 20, 12);
+    assert.equal(D.initialPickerDate('2026-11-19', now), '2026-11-19', 'a valid date stays selected (Record and Edit as before)');
+    assert.equal(D.initialPickerDate(null, now), null, 'Unknown Date: no day selected');
+    assert.equal(D.initialPickerDate('2026-11-25', now), null, 'a date that became future: no day selected');
+    assert.equal(D.initialPickerDate('2026-02-30', now), null, 'an invalid date: no day selected');
+  });
+});

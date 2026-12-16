@@ -738,8 +738,10 @@ Review 2.
     parse failure).
   - Known limitation: a storage read that never settles keeps the splash up indefinitely. There is
     no timeout; this is for later review.
-- 3.1.4 — Stored record validation and non-destructive recovery: **implemented Dec 16, 2026;
-  committed for independent review; not yet accepted; not device-validated**.
+- 3.1.4 — Stored record validation and non-destructive recovery: commit `6b3f411`, record
+  validation, duplicate-id protection, backward compatibility and mutation integrity **accepted
+  by independent review**; a date-integrity follow-up is prepared (Dec 16, 2026), awaiting review
+  (not committed). **Not device-validated.**
   - Record classes:
     - **A. Valid current** and **B. valid legacy** records (no `moods`, `dreamDate`, `title`,
       `details`, `motif` or `draftId`) load unchanged.
@@ -762,9 +764,23 @@ Review 2.
     Date and writes a date only when the user picks one; the date picker then opens on the current
     month with no day selected and Confirm disabled. Valid-date behaviour and statistics are
     unchanged.
+  - Date-integrity follow-up:
+    - A stored timestamp counts only in the exact form every version wrote
+      (`Date#toISOString`, `YYYY-MM-DDTHH:mm:ss.sssZ`) and only if `Date` does not change it.
+      This rejects impossible dates such as `2026-02-30T…`, which `Date` would turn into 2 March,
+      and other parseable strings such as `"0"`.
+    - One rule (`isValidTimestamp`) covers the local-day fallback, the effective date, the
+      "Recorded" labels and the existing statistics. Invalid timestamps stay unchanged in storage.
+    - The date picker no longer replaces a future selection with today: Confirm accepts only an
+      explicit, valid, non-future day (re-checked when pressed). With an Unknown, invalid or
+      future existing date it opens with no day selected. Valid dates, Quick and Detailed Record
+      behave as before.
   - Tests:
     - PS26–PS33 in `tests/storage/dream-store.test.js`;
-    - UD1–UD7 in the new `tests/dreams/unknown-date.test.js`;
+    - UD1–UD13 in the new `tests/dreams/unknown-date.test.js` (UD8–UD13 from the follow-up; UD8,
+      UD10 and UD11 reproduced the timestamp issue before the fix);
+    - DC6 in `tests/i18n/i18n.test.js` updated: it asserted the old future-to-today substitution,
+      and now asserts that future dates are refused and never substituted;
     - PS14 revised: duplicate ids and an unknown rarity moved to the refused cases (PS27, PS28),
       as the approved policy requires.
   - Device validation pending until Phase 3.1.7 (final validation): MR-33 (Unknown Date view and

@@ -169,6 +169,7 @@ export const zhHans: Messages = {
     yesterday: '昨天',
     today: '今天',
     confirm: '确认日期',
+    noneSelected: '请选择日期',
   },
   calendar: {
     back: '收藏',

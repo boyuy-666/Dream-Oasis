@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useI18n } from '@/i18n/useI18n';
 import { colors, radius, spacing } from '@/theme';
 import {
-  addMonths, compareMonths, currentMonth, DateKey, formatKeyWeekday, isFutureKey, isValidDateKey, monthOf, todayKey, yesterdayKey,
+  addMonths, compareMonths, confirmableDate, currentMonth, DateKey, formatKeyWeekday, initialPickerDate, monthOf, todayKey, yesterdayKey,
 } from '@/utils/dreamDates';
 import { AppText } from './AppText';
 import { Button } from './Button';
@@ -15,9 +15,10 @@ import { Chip } from './Chip';
 interface Props {
   visible: boolean;
   /**
-   * The committed date (YYYY-MM-DD). The picker edits a draft copy of it. null (an Unknown Date):
-   * the picker opens on the current month with no day selected, and Confirm stays disabled until
-   * the user picks a day, so opening or dismissing it never assigns a date.
+   * The committed date (YYYY-MM-DD). The picker edits a draft copy of it. When it is null (an
+   * Unknown Date), invalid or no longer selectable (in the future), the picker opens on the
+   * current month with no day selected, and Confirm stays disabled until the user picks a day.
+   * Opening, cancelling or dismissing it never assigns a date, and no date is ever substituted.
    */
   value: DateKey | null;
   onConfirm: (key: DateKey) => void;
@@ -44,10 +45,9 @@ function PickerBody({ value, onConfirm, onCancel, title }: Omit<Props, 'visible'
   const { t, locale } = useI18n();
   const now = new Date();
   const today = todayKey(now);
-  const unknown = value === null;
-  const start = isValidDateKey(value) && !isFutureKey(value, now) ? value : yesterdayKey(now);
-  const [draft, setDraft] = useState<DateKey | null>(unknown ? null : start);
-  const [month, setMonth] = useState(() => (unknown ? currentMonth(now) : monthOf(start)));
+  const initial = initialPickerDate(value, now);
+  const [draft, setDraft] = useState<DateKey | null>(initial);
+  const [month, setMonth] = useState(() => (initial ? monthOf(initial) : currentMonth(now)));
   const [enter] = useState(() => new Animated.Value(0));
   const canNext = compareMonths(month, currentMonth(now)) < 0;
   const insets = useSafeAreaInsets();
@@ -79,7 +79,7 @@ function PickerBody({ value, onConfirm, onCancel, title }: Omit<Props, 'visible'
         <ScrollView bounces={false} showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>
           <View style={styles.copy}>
             <AppText variant="title" accessibilityRole="header" cjkSize={22}>{title}</AppText>
-            <AppText variant="small" color={colors.textSecondary} accessibilityLiveRegion="polite" cjkSize={13}>{draft ? formatKeyWeekday(draft, locale) : t.common.unknownDate}</AppText>
+            <AppText variant="small" color={colors.textSecondary} accessibilityLiveRegion="polite" cjkSize={13}>{draft ? formatKeyWeekday(draft, locale) : value === null ? t.common.unknownDate : t.datePicker.noneSelected}</AppText>
           </View>
 
           <MonthHeader month={month} onPrev={() => setMonth(addMonths(month, -1))} onNext={() => canNext && setMonth(addMonths(month, 1))} canNext={canNext} titleCjkSize={18} />
@@ -91,7 +91,17 @@ function PickerBody({ value, onConfirm, onCancel, title }: Omit<Props, 'visible'
           </View>
 
           <View style={styles.actions}>
-            <Button label={t.datePicker.confirm} disabled={!draft} onPress={() => { if (draft) onConfirm(isFutureKey(draft) ? todayKey() : draft); }} />
+            <Button
+              label={t.datePicker.confirm}
+              disabled={!confirmableDate(draft, now)}
+              onPress={() => {
+                // Re-checked at the moment of confirmation: a day that is no longer selectable is
+                // refused (the user chooses again), never replaced by today or another day.
+                const chosen = confirmableDate(draft, new Date());
+                if (chosen) onConfirm(chosen);
+                else setDraft(null);
+              }}
+            />
             <Button label={t.common.cancel} variant="secondary" onPress={onCancel} />
           </View>
         </ScrollView>

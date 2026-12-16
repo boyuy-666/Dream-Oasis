@@ -10,6 +10,7 @@
 
 import type { AppLocale } from '@/i18n/locale';
 import { messagesFor } from '@/i18n/messages';
+import { isValidTimestamp } from '@/utils/dates';
 
 export type DateKey = string;
 export interface MonthRef { year: number; month: number } // month: 1–12
@@ -68,11 +69,21 @@ export const yesterdayKey = (now: Date = new Date()): DateKey => addDays(todayKe
 export const compareKeys = (a: DateKey, b: DateKey) => (a < b ? -1 : a > b ? 1 : 0);
 export const isFutureKey = (key: DateKey, now: Date = new Date()) => compareKeys(key, todayKey(now)) > 0;
 
-/** Local calendar day of an ISO timestamp (e.g. a dream's createdAt). */
-export function localDateKeyFromISO(iso: string): DateKey | null {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? null : toDateKey(d);
+/** Local calendar day of a stored timestamp (e.g. a dream's createdAt), or null unless it is valid (`isValidTimestamp`). */
+export function localDateKeyFromISO(iso: unknown): DateKey | null {
+  return isValidTimestamp(iso) ? toDateKey(new Date(iso)) : null;
 }
+
+/**
+ * The selected day if it can be confirmed now (a valid date that is not in the future), else
+ * null. Never substitutes another day: an invalid or future selection is refused.
+ */
+export function confirmableDate(key: DateKey | null, now: Date = new Date()): DateKey | null {
+  return isValidDateKey(key) && !isFutureKey(key, now) ? key : null;
+}
+
+/** The day a date picker opens with selected: the existing date if it is selectable now, else none. */
+export const initialPickerDate = (value: DateKey | null, now: Date = new Date()): DateKey | null => confirmableDate(value, now);
 
 /**
  * The day a dream happened: its stored dreamDate if valid, else the local day it was recorded (a
@@ -81,7 +92,7 @@ export function localDateKeyFromISO(iso: string): DateKey | null {
  */
 export function effectiveDreamDate(d: { dreamDate?: unknown; createdAt?: unknown }): DateKey | null {
   if (isValidDateKey(d.dreamDate)) return d.dreamDate;
-  return typeof d.createdAt === 'string' ? localDateKeyFromISO(d.createdAt) : null;
+  return localDateKeyFromISO(d.createdAt);
 }
 
 /** Formats a date key with `format`, or the localized "Unknown Date" when there is none. */

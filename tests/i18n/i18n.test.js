@@ -719,7 +719,12 @@ describe('Milestone 3.2.1 device corrections', () => {
     assert.match(grid, /cell: \{ flex: 1, alignItems: 'center', minHeight: 50 \}/, 'Dream Calendar rows unchanged');
     assert.match(picker, /<ScrollView bounces=\{false\}/);
     assert.match(picker, /maxHeight: '100%'/);
-    assert.match(picker, /isFutureKey\(draft\) \? todayKey\(\) : draft/, 'future dates still never confirmed');
+    // Updated in the Phase 3.1.4 date-integrity follow-up: a future selection used to be replaced
+    // by today at confirmation; it is now refused (Confirm disabled, re-checked when pressed) and
+    // never substituted. Future dates are still never confirmed (pure rule: UD12).
+    assert.match(picker, /disabled=\{!confirmableDate\(draft, now\)\}/, 'future or invalid dates cannot be confirmed');
+    assert.match(picker, /const chosen = confirmableDate\(draft, new Date\(\)\);\s*if \(chosen\) onConfirm\(chosen\);/, 're-checked at confirmation');
+    assert.doesNotMatch(picker, /todayKey\(\) : draft/, 'no date is substituted at confirmation');
   });
 });
 

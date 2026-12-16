@@ -174,6 +174,7 @@ export const en = {
     yesterday: 'Yesterday',
     today: 'Today',
     confirm: 'Confirm Date',
+    noneSelected: 'Choose a day',
   },
   calendar: {
     back: 'Collection',

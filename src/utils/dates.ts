@@ -6,8 +6,19 @@ const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const DAYS_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-/** True for a timestamp that parses to a real date (a stored createdAt may not, after corruption). */
-export const isValidTimestamp = (iso: unknown): iso is string => typeof iso === 'string' && !Number.isNaN(new Date(iso).getTime());
+/** The exact form every Dream Oasis version stored for timestamps (`Date#toISOString`). */
+const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+/**
+ * True only for a stored timestamp in the exact form Dream Oasis writes that is a real instant.
+ * Date parsing alone is not enough: it accepts other forms ("0", "2026-11-17") and silently
+ * normalizes impossible dates (2026-02-30T… becomes 2 March), which would fabricate a date. The
+ * round trip through `toISOString` rejects any value that `Date` changed.
+ */
+export function isValidTimestamp(iso: unknown): iso is string {
+  if (typeof iso !== 'string' || !ISO_TIMESTAMP.test(iso)) return false;
+  const d = new Date(iso);
+  return !Number.isNaN(d.getTime()) && d.toISOString() === iso;
+}
 export const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 
 const DAYS_ZH = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
