@@ -1,5 +1,5 @@
 import { SAMPLE_DREAMS } from '@/data/sampleDreams';
-import { Dream, DreamEdit, NewDreamInput } from '@/data/types';
+import { Dream, DreamEdit, NewDreamInput, Rarity } from '@/data/types';
 import { createDreamRecord, findByDraftId } from '@/utils/dreamCreate';
 import { removeDream } from '@/utils/dreamDelete';
 import { applyDreamEdit } from '@/utils/dreamEdit';
@@ -23,9 +23,13 @@ export type DreamStoreStatus = 'loading' | 'ready' | 'failed';
  * - `json`: the stored value is not valid JSON.
  * - `not-array`: valid JSON, but not a list of dreams.
  * - `record`: a stored record is structurally unusable (see `isUsableRecord`).
+ * - `duplicate-id`: two records share an id, so an edit or delete would be ambiguous.
+ * - `duplicate-draft-id`: two records share a non-empty `draftId`, so draft reconciliation and
+ *   idempotent creation would be ambiguous.
  * - `seed-write`: the key was missing and the first-launch samples could not be written.
+ * `index` is the position of the (first) offending record, or of the second record of a pair.
  */
-export type DreamLoadFailure = 'read' | 'empty' | 'json' | 'not-array' | 'record' | 'seed-write';
+export type DreamLoadFailure = 'read' | 'empty' | 'json' | 'not-array' | 'record' | 'duplicate-id' | 'duplicate-draft-id' | 'seed-write';
 
 export interface DreamStoreState {
   status: DreamStoreStatus;
@@ -42,23 +46,77 @@ export class DreamStoreUnavailableError extends Error {
   }
 }
 
+/**
+ * A change would have produced a collection that could not be loaded safely again (an unusable
+ * record or an ambiguous id). Nothing was written.
+ */
+export class DreamIntegrityError extends Error {
+  constructor(public readonly problem: CollectionProblem) {
+    super(`Refused to store an unsafe dream collection (${problem.reason} at ${problem.index})`);
+  }
+}
+
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const isStringList = (v: unknown) => Array.isArray(v) && v.every((x) => typeof x === 'string');
+const optional = (v: unknown, check: (x: unknown) => boolean) => v === undefined || check(v);
 const CARD_TEXT_FIELDS = ['title', 'rarity', 'element', 'interpretation'] as const;
+/** Every rarity the app has ever stored (unchanged since Phase 1). */
+const RARITIES: readonly string[] = ['common', 'rare', 'epic', 'legendary'] satisfies Rarity[];
 
 /**
- * The minimum every screen needs to display a stored dream without crashing: a non-empty string
- * `id`, string `text` and `createdAt`, an optional string `title`, and a card with string title,
- * rarity, element and interpretation and a string list of symbols (the card shape has not changed
- * since Phase 1). Deliberately no more: invalid dates, unknown moods or rarities, invalid motifs,
- * duplicate ids and unknown extra fields are not rejected here and are never repaired.
+ * The minimum every screen needs to display and edit a stored dream without crashing:
+ * - a non-empty string `id`; string `text` and `createdAt`; `title` a string if present;
+ * - `draftId` a string if present;
+ * - a card with string title, element and interpretation, a string list of symbols, and one of the
+ *   four rarities (the card shape and rarities have not changed since Phase 1);
+ * - `details`, if present, an object whose known fields have their stored types: `people` and
+ *   `tags` string lists, `place` a string, `vividness` a finite number, `lucid` a boolean.
+ * Fields added later (`moods`, `dreamDate`, `title`, `details`, `motif`, `draftId`) may be absent.
+ * Deliberately not checked (shown with safe fallbacks, never repaired): `mood` and `moods` values,
+ * `dreamDate` and `createdAt` contents (an invalid one is shown as Unknown Date), `motif`, and
+ * unknown extra fields, which are kept as they are.
  */
 export function isUsableRecord(v: unknown): boolean {
   if (!isObject(v)) return false;
   if (typeof v.id !== 'string' || !v.id || typeof v.text !== 'string' || typeof v.createdAt !== 'string') return false;
-  if (v.title !== undefined && typeof v.title !== 'string') return false;
+  if (!optional(v.title, (x) => typeof x === 'string') || !optional(v.draftId, (x) => typeof x === 'string')) return false;
   const card = v.card;
   if (!isObject(card) || !CARD_TEXT_FIELDS.every((k) => typeof card[k] === 'string')) return false;
-  return Array.isArray(card.symbols) && card.symbols.every((s) => typeof s === 'string');
+  if (!RARITIES.includes(card.rarity as string) || !isStringList(card.symbols)) return false;
+  if (v.details === undefined) return true;
+  const d = v.details;
+  return isObject(d)
+    && optional(d.people, isStringList) && optional(d.tags, isStringList)
+    && optional(d.place, (x) => typeof x === 'string')
+    && optional(d.vividness, (x) => typeof x === 'number' && Number.isFinite(x))
+    && optional(d.lucid, (x) => typeof x === 'boolean');
+}
+
+export interface CollectionProblem {
+  reason: 'record' | 'duplicate-id' | 'duplicate-draft-id';
+  index: number;
+}
+
+/**
+ * The first reason a list cannot be used as the dream collection, or null: an unusable record,
+ * two records with the same id, or two records with the same non-empty `draftId`. Nothing is
+ * repaired: the caller fails safely (load) or refuses the change (mutation).
+ */
+export function findCollectionProblem(list: readonly unknown[]): CollectionProblem | null {
+  const ids = new Set<string>();
+  const draftIds = new Set<string>();
+  for (let index = 0; index < list.length; index += 1) {
+    const d = list[index];
+    if (!isUsableRecord(d)) return { reason: 'record', index };
+    const { id, draftId } = d as Dream;
+    if (ids.has(id)) return { reason: 'duplicate-id', index };
+    ids.add(id);
+    if (draftId) {
+      if (draftIds.has(draftId)) return { reason: 'duplicate-draft-id', index };
+      draftIds.add(draftId);
+    }
+  }
+  return null;
 }
 
 export type ParsedDreams = { ok: true; dreams: Dream[] } | { ok: false; reason: DreamLoadFailure; index?: number };
@@ -77,8 +135,8 @@ export function parseStoredDreams(raw: string): ParsedDreams {
     return { ok: false, reason: 'json' };
   }
   if (!Array.isArray(value)) return { ok: false, reason: 'not-array' };
-  const index = value.findIndex((d) => !isUsableRecord(d));
-  if (index >= 0) return { ok: false, reason: 'record', index };
+  const problem = findCollectionProblem(value);
+  if (problem) return { ok: false, ...problem };
   return { ok: true, dreams: value as Dream[] };
 }
 
@@ -154,6 +212,9 @@ export function createDreamStore(storage: KeyValueStorage, { key = DREAMS_KEY, s
       if (state.status !== 'ready') throw new DreamStoreUnavailableError();
       const { next, result } = fn(state.dreams);
       if (next !== state.dreams) {
+        // Never store a collection that could not be loaded safely again (nothing is written).
+        const problem = findCollectionProblem(next);
+        if (problem) throw new DreamIntegrityError(problem);
         await storage.setItem(key, JSON.stringify(next)); // throws -> nothing below runs
         setState({ status: 'ready', dreams: next });
       }

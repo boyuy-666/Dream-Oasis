@@ -40,7 +40,8 @@ export function MonthHeader({ month, onPrev, onNext, canNext, titleCjkSize }: {
 
 interface GridProps {
   month: MonthRef;
-  selected: DateKey;
+  /** Selected day, or null when none is selected yet (e.g. a dream with an Unknown Date). */
+  selected: DateKey | null;
   today: DateKey;
   onSelect: (key: DateKey) => void;
   /** Dreams per day; shows a moonlight count badge under days that have dreams. */

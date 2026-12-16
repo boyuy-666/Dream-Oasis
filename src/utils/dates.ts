@@ -6,6 +6,8 @@ const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const DAYS_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+/** True for a timestamp that parses to a real date (a stored createdAt may not, after corruption). */
+export const isValidTimestamp = (iso: unknown): iso is string => typeof iso === 'string' && !Number.isNaN(new Date(iso).getTime());
 export const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 
 const DAYS_ZH = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];

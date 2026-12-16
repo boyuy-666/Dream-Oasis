@@ -10,7 +10,7 @@ import { useI18n } from '@/i18n/useI18n';
 import { useDreams } from '@/store/DreamsContext';
 import { colors, fonts, radius, spacing } from '@/theme';
 import { hasCJK } from '@/theme/cjk';
-import { fmtRelative, fmtTime, fmtWeekday, greetingKey } from '@/utils/dates';
+import { fmtRelative, fmtTime, fmtWeekday, greetingKey, isValidTimestamp } from '@/utils/dates';
 import { toDreamViews } from '@/utils/dreamView';
 import { dreamStats } from '@/utils/stats';
 
@@ -64,7 +64,7 @@ export default function HomeScreen() {
             <AppText variant="label" color={colors.glow}>{t.home.latestBloom}</AppText>
             <AppText style={styles.latestTitle} numberOfLines={1} cjkSize={18}>{latest.title}</AppText>
             <AppText variant="caption" color={colors.textSecondary}>
-              {t.home.recordedAt(fmtRelative(latest.createdAt, new Date(), locale), fmtTime(latest.createdAt, locale))}
+              {isValidTimestamp(latest.createdAt) ? t.home.recordedAt(fmtRelative(latest.createdAt, new Date(), locale), fmtTime(latest.createdAt, locale)) : t.home.recordedUnknown}
             </AppText>
           </View>
           <View style={styles.pill}><AppText variant="small" color={colors.glow} style={{ fontFamily: fonts.bodySemibold }}>{t.home.reveal}</AppText></View>

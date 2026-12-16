@@ -10,8 +10,8 @@ import { useI18n } from '@/i18n/useI18n';
 import { useMessageState } from '@/i18n/useMessageState';
 import { useDreams } from '@/store/DreamsContext';
 import { colors, fonts, radius, spacing } from '@/theme';
-import { fmtFullDate, fmtTime } from '@/utils/dates';
-import { formatKeyLong } from '@/utils/dreamDates';
+import { fmtFullDate, fmtTime, isValidTimestamp } from '@/utils/dates';
+import { formatDreamDay, formatKeyLong } from '@/utils/dreamDates';
 import { padNo, toDreamViews } from '@/utils/dreamView';
 
 const CARD_W = 252;
@@ -103,11 +103,11 @@ export default function CardDetailScreen() {
 
         <View style={{ gap: 6 }}>
           <AppText variant="title">{dream.title}</AppText>
-          <AppText variant="small" accessibilityLabel={t.detail.dreamedOnA11y(formatKeyLong(dream.dreamDate, locale))}>
-            <AppText variant="small" color={colors.textSecondary}>{t.detail.dreamedOn}</AppText>{formatKeyLong(dream.dreamDate, locale)}
+          <AppText variant="small" accessibilityLabel={t.detail.dreamedOnA11y(formatDreamDay(dream.dreamDate, locale, formatKeyLong))}>
+            <AppText variant="small" color={colors.textSecondary}>{t.detail.dreamedOn}</AppText>{formatDreamDay(dream.dreamDate, locale, formatKeyLong)}
           </AppText>
           <View style={styles.metaRow}>
-            <AppText variant="caption" color={colors.textMuted}>{t.detail.recorded(fmtFullDate(dream.createdAt, locale), fmtTime(dream.createdAt, locale))}</AppText>
+            <AppText variant="caption" color={colors.textMuted}>{isValidTimestamp(dream.createdAt) ? t.detail.recorded(fmtFullDate(dream.createdAt, locale), fmtTime(dream.createdAt, locale)) : t.detail.recordedUnknown}</AppText>
             <RarityTag rarity={dream.rarity} />
           </View>
         </View>

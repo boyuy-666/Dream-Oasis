@@ -270,23 +270,27 @@ describe('Unreadable storage fails safely', () => {
     }
   });
 
+  // PS14 (revised in Phase 3.1.4): duplicate ids and an unsupported rarity were accepted here in
+  // 3.1.3. The approved 3.1.4 policy classifies them as structurally unsafe (an edit or delete
+  // would be ambiguous; an unknown rarity cannot be rendered), so they moved to PS27 and PS28,
+  // which assert that they fail safely. Every record that remains here is still a display
+  // anomaly that loads unchanged. `draftId: undefined` keeps the copies of OLD from sharing
+  // its draftId (shared non-empty draftIds are now also refused, PS29).
   test('PS14 recoverable or questionable records still load exactly as stored and are never repaired', ASYNC, async () => {
     const odd = [
-      { ...OLD, id: 'dup' },
-      { ...OLD, id: 'dup', text: 'Same id, different dream.' },
       { ...LEGACY, id: 'legacy-mood-only' },
-      { ...OLD, id: 'bad-date', dreamDate: '2023-02-30' },
-      { ...OLD, id: 'bad-created', createdAt: 'not a date', dreamDate: undefined },
-      { ...OLD, id: 'bad-motif', motif: 'volcano' },
-      { ...OLD, id: 'mood-mismatch', mood: 'sad', moods: ['joyful', 'sad'] },
-      { ...OLD, id: 'unknown-rarity', card: { ...CARDS.common, rarity: 'mythic' } },
-      { ...OLD, id: 'extra-fields', futureField: { kept: true } },
+      { ...OLD, id: 'bad-date', dreamDate: '2023-02-30', draftId: undefined },
+      { ...OLD, id: 'bad-created', createdAt: 'not a date', dreamDate: undefined, draftId: undefined },
+      { ...OLD, id: 'bad-motif', motif: 'volcano', draftId: undefined },
+      { ...OLD, id: 'mood-mismatch', mood: 'sad', moods: ['joyful', 'sad'], draftId: undefined },
+      { ...OLD, id: 'unknown-mood', mood: 'wistful', moods: ['wistful'], draftId: undefined },
+      { ...OLD, id: 'extra-fields', futureField: { kept: true }, draftId: undefined },
     ];
     const raw = JSON.stringify(odd);
     const { s, store } = world(raw);
     const state = await store.load();
     assert.equal(state.status, 'ready');
-    assert.deepEqual(state.dreams, JSON.parse(raw), 'loaded exactly as stored: no dedup, no date, mood, motif or rarity changes');
+    assert.deepEqual(state.dreams, JSON.parse(raw), 'loaded exactly as stored: no date, mood, motif or field changes');
     assert.deepEqual(anyWrites(s), [], 'loading writes nothing back');
     assert.equal(s.data.get(DREAMS_KEY), raw);
   });
@@ -471,5 +475,136 @@ describe('Retry re-entry (closure follow-up)', () => {
     assert.equal(reads(s), 2, 'notifications while ready never re-read storage');
     assert.deepEqual(stored(s), [dream, OLD], 'the committed change is kept; no stale load replaced it');
     assert.deepEqual(store.getState().dreams, stored(s));
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Phase 3.1.4: stored record validation. Unsafe or ambiguous records fail the whole load (the
+// original value is kept; nothing is filtered, repaired or written); display anomalies load
+// unchanged; a change that would produce an unsafe collection is refused before any write.
+// ---------------------------------------------------------------------------------------------
+
+const { DreamIntegrityError, findCollectionProblem } = require('@/utils/dreamStore');
+
+describe('Stored record validation (Phase 3.1.4)', () => {
+  /** Loads `records` and asserts a safe failure with `reason` at `index`. */
+  async function assertRefused(records, reason, index, label) {
+    const raw = JSON.stringify(records);
+    const { s, store } = world(raw);
+    await store.load();
+    assertFailedSafely(s, store, reason, raw);
+    assert.equal(store.getState().failure.index, index, `${label}: the offending record is identified`);
+    await assertChangesBlocked(s, store, label);
+  }
+
+  test('PS26 malformed details fail the whole load; storage unchanged; changes refused', ASYNC, async () => {
+    for (const [label, details] of [
+      ['details is a list', ['Ann']],
+      ['details is null', null],
+      ['details is text', 'Ann, garden'],
+      ['people is text', { people: 'Ann' }],
+      ['people holds a number', { people: ['Ann', 2] }],
+      ['tags is text', { tags: 'garden' }],
+      ['tags holds null', { tags: [null] }],
+      ['place is a number', { place: 7 }],
+      ['vividness is text', { vividness: '3' }],
+      ['vividness is null', { vividness: null }],
+      ['lucid is text', { lucid: 'yes' }],
+    ]) {
+      await assertRefused([LEGACY, { ...OLD, details }], 'record', 1, label);
+    }
+  });
+
+  test('PS27 an unsupported rarity fails the whole load; it is never shown as, or replaced by, another rarity', ASYNC, async () => {
+    for (const rarity of ['mythic', 'Rare', '', 1]) {
+      await assertRefused([{ ...OLD, card: { ...CARDS.common, rarity } }, LEGACY], 'record', 0, `rarity ${JSON.stringify(rarity)}`);
+    }
+    const { card: { rarity: _omit, ...noRarity } } = OLD;
+    await assertRefused([{ ...OLD, card: noRarity }], 'record', 0, 'no rarity');
+  });
+
+  test('PS28 duplicate dream ids fail the whole load (no merge, dedup or deletion); storage unchanged', ASYNC, async () => {
+    const twin = { ...OLD, text: 'Same id, different dream.', draftId: undefined };
+    await assertRefused([OLD, LEGACY, twin], 'duplicate-id', 2, 'duplicate ids');
+  });
+
+  test('PS29 duplicate non-empty draftIds fail the whole load; absent or empty draftIds are not ambiguous; a non-string draftId is unusable', ASYNC, async () => {
+    const other = makeDream({ id: '1700000001000', createdAt: '2023-11-14T22:30:00.000Z', draftId: 'draft-old' });
+    await assertRefused([OLD, other], 'duplicate-draft-id', 1, 'shared draftId');
+    await assertRefused([{ ...OLD, draftId: 17 }], 'record', 0, 'numeric draftId');
+    const fine = [
+      { ...OLD, draftId: undefined },
+      makeDream({ id: 'a', createdAt: '2023-11-15T00:00:00.000Z' }),
+      makeDream({ id: 'b', createdAt: '2023-11-16T00:00:00.000Z', draftId: '' }),
+      makeDream({ id: 'c', createdAt: '2023-11-17T00:00:00.000Z', draftId: '' }),
+    ];
+    const { s, store } = world(fine);
+    assert.equal((await store.load()).status, 'ready');
+    assert.deepEqual(anyWrites(s), []);
+  });
+
+  test('PS30 valid current, legacy and partial historical records load unchanged, with optional fields absent', ASYNC, async () => {
+    const records = [
+      OLD,
+      LEGACY,
+      makeDream({ id: 'no-details', createdAt: '2026-11-01T08:00:00.000Z' }),
+      makeDream({ id: 'partial-details', createdAt: '2026-11-02T08:00:00.000Z', details: { place: 'Old pier' } }),
+      makeDream({ id: 'full-details', createdAt: '2026-11-03T08:00:00.000Z', details: { people: ['Ann'], place: 'Hall', tags: ['Garden'], vividness: 4, lucid: false } }),
+      makeDream({ id: 'details-extra', createdAt: '2026-11-04T08:00:00.000Z', details: { vividness: 2, mood_note: 'kept as is' } }),
+      deepFreeze({ id: 'phase-1', text: 'Flying over a silver ocean.', mood: 'peaceful', createdAt: '2026-11-16T07:00:00.000Z', card: CARDS.rare }),
+    ];
+    assert.equal(findCollectionProblem(records), null);
+    const raw = JSON.stringify(records);
+    const { s, store } = world(raw);
+    const state = await store.load();
+    assert.equal(state.status, 'ready');
+    assert.deepEqual(state.dreams, JSON.parse(raw));
+    assert.deepEqual(anyWrites(s), []);
+  });
+
+  test('PS31 a change that would store an unsafe collection is refused before any write; state and storage unchanged', ASYNC, async () => {
+    const { s, store } = world([OLD, LEGACY]);
+    await store.load();
+    await assert.rejects(store.updateDream(OLD.id, { text: 'Edited.', details: { vividness: 'very' } }), DreamIntegrityError);
+    await assert.rejects(store.addDream(input({ details: { people: [7] } }), now), DreamIntegrityError);
+    assert.deepEqual(writes(s), [], 'nothing written');
+    assert.deepEqual(stored(s), [OLD, LEGACY]);
+    assert.deepEqual(store.getState().dreams, [OLD, LEGACY]);
+    const dream = await store.addDream(input({ details: { people: ['Ann'], vividness: 4, lucid: true } }), now);
+    assert.deepEqual(stored(s), [dream, OLD, LEGACY], 'legitimate creation with details still works');
+    const edited = await store.updateDream(OLD.id, { text: 'Edited legitimately.', details: { place: 'Hall', vividness: 5 } });
+    assert.equal(edited.details.vividness, 5, 'legitimate edits still work');
+  });
+
+  test('PS32 legitimate writes keep unknown extra fields, the card, rarity, createdAt and the stored date metadata', ASYNC, async () => {
+    const odd = makeDream({
+      id: 'odd', createdAt: 'not a date', dreamDate: '2023-02-30', card: CARDS.legendary, title: 'Kept title',
+      details: { vividness: 2, mood_note: 'kept' }, futureField: { kept: true },
+    });
+    const { s, store } = world([odd, LEGACY]);
+    await store.load();
+    await store.updateDream(LEGACY.id, { text: 'Another dream edited.' });
+    assert.deepEqual(stored(s)[0], JSON.parse(JSON.stringify(odd)), 'an untouched record is written back exactly as stored');
+    const edited = await store.updateDream(odd.id, { text: 'Only the text changed.' });
+    const list = stored(s);
+    assert.equal(list[0].text, 'Only the text changed.');
+    assert.deepEqual(list[0].futureField, { kept: true }, 'unknown extra fields are kept');
+    assert.equal(list[0].details.mood_note, 'kept', 'unknown detail fields are kept');
+    assert.deepEqual(list[0].card, CARDS.legendary, 'the card and its rarity are kept');
+    assert.equal(list[0].createdAt, 'not a date', 'createdAt is never rewritten');
+    assert.equal(list[0].dreamDate, '2023-02-30', 'an invalid stored dreamDate is never rewritten by an unrelated edit');
+    assert.equal(list[0].title, 'Kept title');
+    assert.equal(edited.id, 'odd');
+  });
+
+  test('PS33 an Unknown Date record gets a date only when one is explicitly chosen', ASYNC, async () => {
+    const unknown = makeDream({ id: 'unknown', createdAt: 'garbled', dreamDate: undefined });
+    const { s, store } = world([unknown]);
+    await store.load();
+    await store.updateDream('unknown', { text: 'Edited without a date.' });
+    assert.equal('dreamDate' in stored(s)[0], false, 'an edit without a chosen date adds none');
+    await store.updateDream('unknown', { text: 'Edited with a date.', dreamDate: '2026-11-01' });
+    assert.equal(stored(s)[0].dreamDate, '2026-11-01', 'the chosen date is stored');
+    assert.equal(stored(s)[0].createdAt, 'garbled', 'createdAt is never rewritten');
   });
 });

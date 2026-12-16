@@ -5,7 +5,7 @@ import { renderArt } from '@/art/botanical';
 import { rarityLabel } from '@/i18n/domain';
 import { useI18n } from '@/i18n/useI18n';
 import { colors, fonts } from '@/theme';
-import { fmtRelative } from '@/utils/dates';
+import { fmtRelative, isValidTimestamp } from '@/utils/dates';
 import { DreamView } from '@/utils/dreamView';
 import { AppText } from './AppText';
 import { Art } from './Art';
@@ -33,7 +33,7 @@ export function DreamRow({ dream, onPress, first, titleCjkSize }: { dream: Dream
       <View style={styles.thumb}><Art xml={xml} /></View>
       <View style={styles.body}>
         <AppText style={styles.title} numberOfLines={1} cjkSize={titleCjkSize}>{dream.title}</AppText>
-        <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>{fmtRelative(dream.createdAt, new Date(), locale)} · {dream.emotion}</AppText>
+        <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>{isValidTimestamp(dream.createdAt) ? fmtRelative(dream.createdAt, new Date(), locale) : t.common.unknownDate} · {dream.emotion}</AppText>
       </View>
       <RarityTag rarity={dream.rarity} />
     </Pressable>

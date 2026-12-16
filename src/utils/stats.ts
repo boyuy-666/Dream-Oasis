@@ -1,9 +1,10 @@
 import { Dream } from '@/data/types';
-import { dayKey } from '@/utils/dates';
+import { dayKey, isValidTimestamp } from '@/utils/dates';
 
 export function dreamStats(dreams: Dream[], now = new Date()) {
   const weekAgo = now.getTime() - 7 * 86_400_000;
-  const days = new Set(dreams.map((d) => dayKey(new Date(d.createdAt))));
+  // Unreadable timestamps (Unknown Date) never count as a recorded day. Valid ones count as before.
+  const days = new Set(dreams.filter((d) => isValidTimestamp(d.createdAt)).map((d) => dayKey(new Date(d.createdAt))));
   const dayAt = (offset: number) => dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset));
   // A streak counts consecutive nights ending today (or yesterday, if today is not recorded yet).
   const start = days.has(dayAt(0)) ? 0 : 1;

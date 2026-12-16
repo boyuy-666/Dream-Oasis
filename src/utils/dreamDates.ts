@@ -9,6 +9,7 @@
  */
 
 import type { AppLocale } from '@/i18n/locale';
+import { messagesFor } from '@/i18n/messages';
 
 export type DateKey = string;
 export interface MonthRef { year: number; month: number } // month: 1–12
@@ -73,10 +74,19 @@ export function localDateKeyFromISO(iso: string): DateKey | null {
   return Number.isNaN(d.getTime()) ? null : toDateKey(d);
 }
 
-/** The day a dream happened: its stored dreamDate, else the local day it was recorded. */
-export function effectiveDreamDate(d: { dreamDate?: string; createdAt: string }): DateKey {
+/**
+ * The day a dream happened: its stored dreamDate if valid, else the local day it was recorded (a
+ * valid createdAt), else null: an Unknown Date. Never today or any other fabricated date, and the
+ * stored values are never rewritten.
+ */
+export function effectiveDreamDate(d: { dreamDate?: unknown; createdAt?: unknown }): DateKey | null {
   if (isValidDateKey(d.dreamDate)) return d.dreamDate;
-  return localDateKeyFromISO(d.createdAt) ?? todayKey();
+  return typeof d.createdAt === 'string' ? localDateKeyFromISO(d.createdAt) : null;
+}
+
+/** Formats a date key with `format`, or the localized "Unknown Date" when there is none. */
+export function formatDreamDay(key: DateKey | null, locale: AppLocale, format: (k: DateKey, l: AppLocale) => string): string {
+  return key ? format(key, locale) : messagesFor(locale).common.unknownDate;
 }
 
 /** Day of week, Monday = 0 … Sunday = 6. */
@@ -162,11 +172,15 @@ export function monthGrid(ref: MonthRef): (DateKey | null)[][] {
   return rows;
 }
 
-/** Groups records by effective dream date; each day's list is newest createdAt first. */
-export function groupByDreamDate<T extends { dreamDate?: string; createdAt: string }>(dreams: T[]): Map<DateKey, T[]> {
+/**
+ * Groups records by effective dream date; each day's list is newest createdAt first. A record
+ * with an Unknown Date belongs to no day (it never creates a calendar entry).
+ */
+export function groupByDreamDate<T extends { dreamDate?: string | null; createdAt: string }>(dreams: T[]): Map<DateKey, T[]> {
   const map = new Map<DateKey, T[]>();
   for (const d of dreams) {
     const key = effectiveDreamDate(d);
+    if (!key) continue;
     const list = map.get(key);
     if (list) list.push(d); else map.set(key, [d]);
   }

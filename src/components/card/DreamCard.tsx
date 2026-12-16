@@ -8,7 +8,7 @@ import { Rarity } from '@/data/types';
 import { rarityLabel } from '@/i18n/domain';
 import { useI18n } from '@/i18n/useI18n';
 import { colors, fonts, gradients } from '@/theme';
-import { formatKeyCardLong, formatKeyCardShort } from '@/utils/dreamDates';
+import { formatDreamDay, formatKeyCardLong, formatKeyCardShort } from '@/utils/dreamDates';
 import { DreamView, padNo } from '@/utils/dreamView';
 import { cardBodyLayout, cardTextLayout } from './cardLayout';
 
@@ -135,11 +135,11 @@ export function DreamCard({ dream, width, still }: Props) {
             )}
             <View style={[styles.foot, { gap: 3 * cq }, !compact && { marginTop: 'auto' }]}>
               {compact ? (
-                <AppText style={[styles.footCompact, { fontSize: Math.max(10.5, 6.4 * cq) }]} numberOfLines={1}>{dream.emotion} · {formatKeyCardShort(dream.dreamDate, locale)}</AppText>
+                <AppText style={[styles.footCompact, { fontSize: Math.max(10.5, 6.4 * cq) }]} numberOfLines={1}>{dream.emotion} · {formatDreamDay(dream.dreamDate, locale, formatKeyCardShort)}</AppText>
               ) : (
                 <>
                   <View style={[styles.rule, { backgroundColor: fx.ornament }]} />
-                  <AppText style={[styles.footText, { fontSize: 3.6 * cq, letterSpacing: 3.6 * cq * 0.08 }]}>{formatKeyCardLong(dream.dreamDate, locale)}</AppText>
+                  <AppText style={[styles.footText, { fontSize: 3.6 * cq, letterSpacing: 3.6 * cq * 0.08 }]}>{formatDreamDay(dream.dreamDate, locale, formatKeyCardLong)}</AppText>
                   <View style={[styles.rule, { backgroundColor: fx.ornament }]} />
                 </>
               )}

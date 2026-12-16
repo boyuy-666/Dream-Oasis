@@ -738,9 +738,38 @@ Review 2.
     parse failure).
   - Known limitation: a storage read that never settles keeps the splash up indefinitely. There is
     no timeout; this is for later review.
+- 3.1.4 — Stored record validation and non-destructive recovery: **implemented Dec 16, 2026;
+  committed for independent review; not yet accepted; not device-validated**.
+  - Record classes:
+    - **A. Valid current** and **B. valid legacy** records (no `moods`, `dreamDate`, `title`,
+      `details`, `motif` or `draftId`) load unchanged.
+    - **C. Display anomalies** load unchanged and are shown safely, never repaired:
+      - invalid or absent `dreamDate` falls back to the local day of a valid `createdAt`, else
+        **Unknown Date** (English "Unknown Date", Chinese "日期未知"), never today;
+      - an unreadable `createdAt` shows Unknown Date in the "Recorded" labels;
+      - legacy single `mood`, unknown or mismatched moods, an invalid `motif` and unknown extra
+        fields keep the existing fallbacks.
+    - **D. Unsafe or ambiguous** records fail the whole load with the existing error screen and
+      Retry; the stored value is kept, nothing is filtered, repaired, merged or written:
+      - `details` that is not an object, or with wrong-typed `people`, `tags`, `place`,
+        `vividness` or `lucid`;
+      - a rarity other than common, rare, epic or legendary (unchanged since Phase 1);
+      - a non-string `draftId`;
+      - duplicate ids or duplicate non-empty `draftId`s.
+  - Every change is checked before writing; one that would produce an unsafe collection is
+    refused (`DreamIntegrityError`) and nothing is written.
+  - Unknown Dates create no calendar entry and no counted day in statistics. Edit shows Unknown
+    Date and writes a date only when the user picks one; the date picker then opens on the current
+    month with no day selected and Confirm disabled. Valid-date behaviour and statistics are
+    unchanged.
+  - Tests:
+    - PS26–PS33 in `tests/storage/dream-store.test.js`;
+    - UD1–UD7 in the new `tests/dreams/unknown-date.test.js`;
+    - PS14 revised: duplicate ids and an unknown rarity moved to the refused cases (PS27, PS28),
+      as the approved policy requires.
+  - Device validation pending until Phase 3.1.7 (final validation): MR-33 (Unknown Date view and
+    date correction), the error screen for unsafe records, and the Edit and date-picker behaviour.
 - Carried forward:
-  - 3.1.4: full record validation and non-destructive recovery (invalid `details`, rarity values,
-    dates and moods), Unknown Date, duplicate ids;
   - 3.1.5: draft read Retry, the multiple-backup design, `kept` and failed cleanup;
   - permanent-save and draft reconciliation: the Record save flow calls `draft.flush()` without
     awaiting it (`record.tsx`), to be investigated there;

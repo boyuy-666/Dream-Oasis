@@ -132,6 +132,8 @@ Import with the `@/` alias (maps to `src/`).
 ## Data rules
 - Stored dreams are never rewritten. Card display fields (motif, card number, element/emotion labels) are derived in `utils/dreamView.ts`.
 - Dream storage loading (`utils/dreamStore.ts`): only `null` from `getItem` is a missing key. Never treat a failed read, an empty string, malformed or non-array JSON or an unusable record as missing, never show samples in its place, and never write samples or a filtered list over it. Changes are allowed only when the store is `ready`.
+- Stored record validation (`isUsableRecord` / `findCollectionProblem` in `utils/dreamStore.ts`): wrong-typed `details` fields, a rarity outside common/rare/epic/legendary, a non-string `draftId`, duplicate ids or duplicate non-empty `draftId`s fail the whole load (error screen + Retry; nothing filtered, repaired or written), and a change that would produce such a collection is refused before writing. Legacy records lacking later fields stay valid. Never repair, dedupe, merge or substitute rarity automatically.
+- Unknown Date: `effectiveDreamDate` returns a valid stored `dreamDate`, else the local day of a valid `createdAt`, else `null` (shown with `formatDreamDay` as "Unknown Date" / "日期未知"). Never substitute today, never rewrite `createdAt` or an invalid `dreamDate`; Unknown Dates create no calendar entry or counted day; Edit writes a date only when the user picks one.
 - New optional fields (`title`, `details`) are additive; keep older records valid.
 - `generateCard` owns rarity and generated content — UI work must not change it.
 - An unfinished new dream is a local draft only (never a Dream, card or rarity roll). A saved dream keeps its `draftId`, so a retried or interrupted save never duplicates or re-rolls.

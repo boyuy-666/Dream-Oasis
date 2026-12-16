@@ -12,7 +12,7 @@ import { useI18n } from '@/i18n/useI18n';
 import { type MessageRef, useMessageState } from '@/i18n/useMessageState';
 import { useDreams } from '@/store/DreamsContext';
 import { colors, fonts, gradients, radius, spacing } from '@/theme';
-import { DateKey, effectiveDreamDate, formatKeyLong } from '@/utils/dreamDates';
+import { DateKey, effectiveDreamDate, formatDreamDay, formatKeyLong } from '@/utils/dreamDates';
 import { padNo, toDreamViews } from '@/utils/dreamView';
 import { effectiveMoods, EMPTY_MOODS_ERROR, moodSelectionError, sameMoods } from '@/utils/moodSelection';
 
@@ -26,8 +26,11 @@ interface FormState {
   tags: string[];
   vividness?: number;
   lucid?: boolean;
-  /** Effective dream date shown in the picker (stored dreamDate, else local day of createdAt). */
-  dreamDate: DateKey;
+  /**
+   * Effective dream date shown in the picker (stored dreamDate, else local day of createdAt), or
+   * null for an Unknown Date until the user picks one.
+   */
+  dreamDate: DateKey | null;
 }
 
 /** Form values for an existing record. Missing optional fields stay unset (no empty defaults). */
@@ -82,8 +85,9 @@ function toEdit(f: FormState, original: Dream): DreamEdit {
     moods: sameMoods(f.moods, effectiveMoods(original)) ? undefined : f.moods,
     title,
     details: { people: f.people, place: f.place, tags: f.tags, vividness: f.vividness, lucid },
-    // Only an actual date change writes dreamDate, so older records are not rewritten needlessly.
-    dreamDate: f.dreamDate !== effectiveDreamDate(original) ? f.dreamDate : undefined,
+    // Only a date the user actually chose that differs writes dreamDate, so older records (and
+    // Unknown Dates) are never rewritten needlessly or given a date nobody picked.
+    dreamDate: f.dreamDate !== null && f.dreamDate !== effectiveDreamDate(original) ? f.dreamDate : undefined,
   };
 }
 
@@ -265,11 +269,11 @@ function EditForm({ dream }: { dream: Dream }) {
               onPress={() => setPickerOpen(true)}
               style={({ pressed }) => [styles.dateBox, pressed && { opacity: 0.85 }]}
               accessibilityRole="button"
-              accessibilityLabel={t.edit.dateA11y(formatKeyLong(form.dreamDate, locale))}
+              accessibilityLabel={t.edit.dateA11y(formatDreamDay(form.dreamDate, locale, formatKeyLong))}
               accessibilityHint={t.edit.dateHint}
             >
               <Icon name="calendar" size={18} color={colors.textMuted} />
-              <AppText style={{ flex: 1 }}>{formatKeyLong(form.dreamDate, locale)}</AppText>
+              <AppText style={{ flex: 1 }}>{formatDreamDay(form.dreamDate, locale, formatKeyLong)}</AppText>
               <Icon name="chevron" size={16} color={colors.textMuted} />
             </Pressable>
           </View>

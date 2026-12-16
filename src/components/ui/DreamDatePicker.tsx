@@ -14,8 +14,12 @@ import { Chip } from './Chip';
 
 interface Props {
   visible: boolean;
-  /** The committed date (YYYY-MM-DD). The picker edits a draft copy of it. */
-  value: DateKey;
+  /**
+   * The committed date (YYYY-MM-DD). The picker edits a draft copy of it. null (an Unknown Date):
+   * the picker opens on the current month with no day selected, and Confirm stays disabled until
+   * the user picks a day, so opening or dismissing it never assigns a date.
+   */
+  value: DateKey | null;
   onConfirm: (key: DateKey) => void;
   onCancel: () => void;
   title?: string;
@@ -40,9 +44,10 @@ function PickerBody({ value, onConfirm, onCancel, title }: Omit<Props, 'visible'
   const { t, locale } = useI18n();
   const now = new Date();
   const today = todayKey(now);
+  const unknown = value === null;
   const start = isValidDateKey(value) && !isFutureKey(value, now) ? value : yesterdayKey(now);
-  const [draft, setDraft] = useState<DateKey>(start);
-  const [month, setMonth] = useState(() => monthOf(start));
+  const [draft, setDraft] = useState<DateKey | null>(unknown ? null : start);
+  const [month, setMonth] = useState(() => (unknown ? currentMonth(now) : monthOf(start)));
   const [enter] = useState(() => new Animated.Value(0));
   const canNext = compareMonths(month, currentMonth(now)) < 0;
   const insets = useSafeAreaInsets();
@@ -74,7 +79,7 @@ function PickerBody({ value, onConfirm, onCancel, title }: Omit<Props, 'visible'
         <ScrollView bounces={false} showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>
           <View style={styles.copy}>
             <AppText variant="title" accessibilityRole="header" cjkSize={22}>{title}</AppText>
-            <AppText variant="small" color={colors.textSecondary} accessibilityLiveRegion="polite" cjkSize={13}>{formatKeyWeekday(draft, locale)}</AppText>
+            <AppText variant="small" color={colors.textSecondary} accessibilityLiveRegion="polite" cjkSize={13}>{draft ? formatKeyWeekday(draft, locale) : t.common.unknownDate}</AppText>
           </View>
 
           <MonthHeader month={month} onPrev={() => setMonth(addMonths(month, -1))} onNext={() => canNext && setMonth(addMonths(month, 1))} canNext={canNext} titleCjkSize={18} />
@@ -86,7 +91,7 @@ function PickerBody({ value, onConfirm, onCancel, title }: Omit<Props, 'visible'
           </View>
 
           <View style={styles.actions}>
-            <Button label={t.datePicker.confirm} onPress={() => onConfirm(isFutureKey(draft) ? todayKey() : draft)} />
+            <Button label={t.datePicker.confirm} disabled={!draft} onPress={() => { if (draft) onConfirm(isFutureKey(draft) ? todayKey() : draft); }} />
             <Button label={t.common.cancel} variant="secondary" onPress={onCancel} />
           </View>
         </ScrollView>

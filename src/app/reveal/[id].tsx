@@ -12,7 +12,7 @@ import { rarityLabel } from '@/i18n/domain';
 import { useI18n } from '@/i18n/useI18n';
 import { useDreams } from '@/store/DreamsContext';
 import { colors, spacing } from '@/theme';
-import { fmtRelative, fmtTime } from '@/utils/dates';
+import { fmtRelative, fmtTime, isValidTimestamp } from '@/utils/dates';
 import { padNo, toDreamViews } from '@/utils/dreamView';
 
 type Phase = 'idle' | 'charging' | 'flipping' | 'revealed';
@@ -136,7 +136,7 @@ export default function RevealScreen() {
       <View style={styles.copy} accessibilityLiveRegion="polite">
         <AppText variant="title" center>{revealed ? t.reveal[dream.rarity] : t.reveal.takenRoot}</AppText>
         <AppText variant="caption" color={colors.textSecondary} center numberOfLines={2}>
-          {revealed ? `${dream.element} · ${dream.emotion}` : t.reveal.recordedAt(dream.title, fmtRelative(dream.createdAt, new Date(), locale), fmtTime(dream.createdAt, locale))}
+          {revealed ? `${dream.element} · ${dream.emotion}` : (isValidTimestamp(dream.createdAt) ? t.reveal.recordedAt(dream.title, fmtRelative(dream.createdAt, new Date(), locale), fmtTime(dream.createdAt, locale)) : t.reveal.recordedUnknown(dream.title))}
         </AppText>
       </View>
 

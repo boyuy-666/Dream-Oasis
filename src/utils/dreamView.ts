@@ -29,8 +29,8 @@ export interface DreamView {
   symbolKeys: string[];
   text: string;
   createdAt: string;
-  /** Effective calendar day of the dream (stored dreamDate, else local day of createdAt). */
-  dreamDate: DateKey;
+  /** Effective calendar day of the dream (stored dreamDate, else local day of createdAt), or null: Unknown Date. */
+  dreamDate: DateKey | null;
   details?: DreamDetails;
 }
 
