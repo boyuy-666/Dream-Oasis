@@ -20,7 +20,7 @@ export const en = {
   },
   storage: {
     loadFailedTitle: 'Your dream journal could not be opened',
-    loadFailedBody: 'Dream Oasis could not access the dreams stored on this iPhone. Nothing was changed or deleted. Try again in a moment. If it keeps happening, close and reopen the app.',
+    loadFailedBody: 'Dream Oasis could not read the dreams saved on this iPhone, so it has stopped saving to protect them. Try again in a moment. If it keeps happening, close and reopen the app.',
     retry: 'Try again',
     retrying: 'Trying again…',
   },

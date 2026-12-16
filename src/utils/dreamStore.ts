@@ -177,8 +177,15 @@ export function createDreamStore(storage: KeyValueStorage, { key = DREAMS_KEY, s
     load(): Promise<DreamStoreState> {
       if (state.status === 'ready') return Promise.resolve(state);
       if (!loading) {
+        // Register the attempt before any subscriber is notified, and read only after that: a
+        // subscriber that calls load() again (synchronously) shares this attempt instead of
+        // starting a second read.
+        let start!: () => void;
+        const attempt = new Promise<void>((resolve) => { start = resolve; }).then(loadOnce);
+        loading = attempt;
+        attempt.finally(() => { if (loading === attempt) loading = null; }).catch(() => {});
         if (state.status === 'failed') setState({ ...state, status: 'loading' });
-        loading = loadOnce().finally(() => { loading = null; });
+        start();
       }
       return loading;
     },

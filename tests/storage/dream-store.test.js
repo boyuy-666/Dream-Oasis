@@ -424,3 +424,52 @@ describe('Record usability check (pure)', () => {
     assert.deepEqual(parseStoredDreams('[1]'), { ok: false, reason: 'record', index: 0 });
   });
 });
+
+describe('Retry re-entry (closure follow-up)', () => {
+  const reads = (s) => s.log.filter((e) => e.op === 'getItem').length;
+
+  test('PS24 a subscriber that calls load() synchronously when a Retry starts shares the in-flight Retry: one Retry read', ASYNC, async () => {
+    const { s, store } = world([OLD]);
+    s.fail('getItem', { key: DREAMS_KEY });
+    await store.load();
+    assert.equal(store.getState().status, 'failed');
+    const h = s.hold('getItem', { key: DREAMS_KEY });
+    const reentrant = [];
+    const unsubscribe = store.subscribe(() => {
+      if (store.getState().status === 'loading') reentrant.push(store.load());
+    });
+    const retry = store.load();
+    assert.equal(reentrant.length, 1, 'the subscriber saw loading and called load() synchronously');
+    assert.equal(reentrant[0], retry, 'it received the same in-flight Retry');
+    assert.equal(store.load(), retry, 'a later concurrent caller shares it too');
+    await h.reached;
+    h.release();
+    const [a, b] = await Promise.all([retry, reentrant[0]]);
+    unsubscribe();
+    assert.equal(a, b);
+    assert.equal(a.status, 'ready');
+    assert.deepEqual(a.dreams, [OLD], 'the original records');
+    assert.equal(reads(s), 2, 'the failed read and exactly one Retry read');
+    assert.deepEqual(anyWrites(s), []);
+    assert.equal(s.pending(), 0);
+  });
+
+  test('PS25 re-entry when a load settles starts no second concurrent read; a ready store is never re-read; changes still work', ASYNC, async () => {
+    const { s, store } = world([OLD]);
+    s.fail('getItem', { key: DREAMS_KEY });
+    const seen = [];
+    const unsubscribe = store.subscribe(() => { seen.push([store.getState().status, store.load()]); });
+    const first = await store.load();
+    assert.equal(first.status, 'failed');
+    assert.equal(reads(s), 1, 'a subscriber reacting to the failure does not start a read while the attempt is settling');
+    const ready = await store.load();
+    assert.equal(ready.status, 'ready');
+    assert.equal(reads(s), 2);
+    await Promise.all(seen.map(([, p]) => p));
+    const dream = await store.addDream(input(), now);
+    unsubscribe();
+    assert.equal(reads(s), 2, 'notifications while ready never re-read storage');
+    assert.deepEqual(stored(s), [dream, OLD], 'the committed change is kept; no stale load replaced it');
+    assert.deepEqual(store.getState().dreams, stored(s));
+  });
+});

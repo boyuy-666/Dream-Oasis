@@ -1,6 +1,6 @@
 # Dream Oasis — Development Plan
 
-Last updated: December 15, 2026. On `main` (Phase 2, December 7, 2026): **Development Build migration complete** (18/18 physical iPhone regression tests passed) and, since Phase 2, the **on-device Voice-to-Text MVP with English / Simplified Chinese localization** (merged from `feature/voice-to-text`). Acceptance: 323/323 automated tests; Milestone 1 verified on the iPhone (11/11); Milestone 2 English and Mandarin model comparisons succeeded on the iPhone; Milestone 3 first QA 64/70, Milestone 3.1 retest passed; **Milestone 3.2** functional QA 71/71; Chinese chip typography QA 7/7; final Chinese typography QA 8/8; **Phase 1** (Voice Lab archive and removal) device regression 22/22. Since then, on `fix/production-cleanup`: **Phase 3.0 testing infrastructure** (3.0.1–3.0.7 complete; 486 automated tests in 110 suites and 23 files; GitHub Actions CI accepted; 3.0.7a deferred). **3.0.8 final validation** (Dec 15, 2026, owner-reported): macOS `npm run check` 486/486, Xcode development build and iPhone install passed; iPhone manual regression 19 PASS, 0 FAIL, 1 NOT RUN (MR-22, accepted exception carried to Phase 3.3); Release build smoke test 7/7; **complete** (final independent GitHub review passed). **3.0.9 Dependency Security Review** (Dec 15, 2026): 0 critical, 0 high, 6 moderate; no fix applied; `minimatch` accepted temporarily, `css-what` and ESLint 9 deferred until compatible updates, with reassessment triggers (`docs/dependency-security.md`, Review 2). Phase 3.0 is ready for final closure, subject to independent review of the 3.0.9 documentation. The **production cleanup changes (A–D) have not started**; the next production phase is **Phase 3.1 — Dream Storage Safety** (item C), which starts only with owner approval. See below.
+Last updated: December 16, 2026. On `main` (Phase 2, December 7, 2026): **Development Build migration complete** (18/18 physical iPhone regression tests passed) and, since Phase 2, the **on-device Voice-to-Text MVP with English / Simplified Chinese localization** (merged from `feature/voice-to-text`). Acceptance: 323/323 automated tests; Milestone 1 verified on the iPhone (11/11); Milestone 2 English and Mandarin model comparisons succeeded on the iPhone; Milestone 3 first QA 64/70, Milestone 3.1 retest passed; **Milestone 3.2** functional QA 71/71; Chinese chip typography QA 7/7; final Chinese typography QA 8/8; **Phase 1** (Voice Lab archive and removal) device regression 22/22. Since then, on `fix/production-cleanup`: **Phase 3.0 testing infrastructure** (3.0.1–3.0.7 complete; 486 automated tests in 110 suites and 23 files; GitHub Actions CI accepted; 3.0.7a deferred). **3.0.8 final validation** (Dec 15, 2026, owner-reported): macOS `npm run check` 486/486, Xcode development build and iPhone install passed; iPhone manual regression 19 PASS, 0 FAIL, 1 NOT RUN (MR-22, accepted exception carried to Phase 3.3); Release build smoke test 7/7; **complete** (final independent GitHub review passed). **3.0.9 Dependency Security Review** (Dec 15, 2026): 0 critical, 0 high, 6 moderate; no fix applied; `minimatch` accepted temporarily, `css-what` and ESLint 9 deferred until compatible updates, with reassessment triggers (`docs/dependency-security.md`, Review 2). **Phase 3.0 is closed.** **Phase 3.1 — Dream Storage Safety** (item C) is in progress: 3.1.1 audit accepted; 3.1.2–3.1.3 (safe dream-storage loading and Retry, commit `77215cf`) passed independent source-code review and automated validation, subject to a closure follow-up; device acceptance pending. The other production changes (A, B, D) have not started. See below.
 
 ## Phase 1 — Project initialization ✅
 - Expo SDK 58 + TypeScript + Expo Router scaffolded in the existing repo
@@ -430,9 +430,9 @@ Known limitations at the merge (not marked as passed):
 
 **Phase 3 — production cleanup (branch `fix/production-cleanup`)**
 Separate from the roadmap's “Phase 3 — Dream Cards & AI” below. Status (Dec 15, 2026): the Phase 3.0
-testing infrastructure below is on this branch (3.0.1–3.0.8 complete; 3.0.9 reviewed, documentation
-awaiting independent review; 3.0.7a deferred). **Phase 3.1 — Dream Storage Safety** (item C) is in
-progress: 3.1.1 audit accepted; 3.1.2–3.1.3 implemented and committed for review (Dec 16, 2026), not yet accepted (see the
+testing infrastructure below is on this branch and **closed** (3.0.1–3.0.9 complete; 3.0.7a deferred).
+**Phase 3.1 — Dream Storage Safety** (item C) is in progress: 3.1.1 audit accepted; 3.1.2–3.1.3 passed
+independent source-code review and automated validation, subject to a closure follow-up; not yet device-accepted (see the
 Phase 3.1 block below). The other production changes (A, B, D) are planned only and not started.
 Phase 3.1 is the current production phase (item C below; detailed acceptance criteria in
 `docs/historical-regression/final-regression-report.md`, section 11). It starts only with owner
@@ -463,7 +463,7 @@ approval.
 | 3.0.7 | GitHub Actions CI | Complete (`89ab943`; hosted run accepted) |
 | 3.0.7a | Unified Test Control Center | **Deferred** (owner decision; optional future item) |
 | 3.0.8 | Final Infrastructure Validation | Complete (owner-approved, final independent review passed; MR-22 accepted exception) |
-| 3.0.9 | Dependency Security Review | Reviewed Dec 15, 2026; dispositions approved by the owner; documentation awaiting independent review |
+| 3.0.9 | Dependency Security Review | Complete (commit `fd47080`; dispositions approved by the owner; independent review passed) |
 
 Phase 3.0.5 delivered the six unified test commands on a shared runner, `tools/run-tests.cjs`,
 which refuses missing or empty test selections.
@@ -661,8 +661,8 @@ and iOS build steps and results, device results, Release smoke test, issues and 
   - Phase 3.0.9 security review: done (below); its retained risks carry their own reassessment
     triggers.
 
-**Phase 3.0.9 — Dependency Security Review (reviewed Dec 15, 2026; dispositions approved by the
-owner; documentation awaiting independent review).** Full record: `docs/dependency-security.md`,
+**Phase 3.0.9 — Dependency Security Review (complete: reviewed Dec 15, 2026; dispositions approved by
+the owner; independent review of the documentation commit `fd47080` passed).** Full record: `docs/dependency-security.md`,
 Review 2.
 - Audit: `npm audit` and `npm audit --omit=dev` both report 0 critical, 0 high and 6 moderate
   (exit 1); `npm audit --audit-level=high --include=dev` exits 0.
@@ -682,8 +682,7 @@ Review 2.
   `react-native-svg/css`, and no untrusted SVG, without a separate security review.
 - Still open: the Windows Metro, iPhone and debugger smoke check (owner, next Windows session).
 
-**Phase 3.0 — Testing Infrastructure: ready for final closure**, subject to independent review of
-the Phase 3.0.9 documentation.
+**Phase 3.0 — Testing Infrastructure: closed** (final independent review of `fd47080` passed).
 - Delivered:
   - 486 automated tests (110 suites, 23 files, 25 of them infrastructure tests);
   - the unified commands and the strict `npm run check`;
@@ -704,8 +703,11 @@ the Phase 3.0.9 documentation.
 **Phase 3.1 — Dream Storage Safety (in progress).**
 - 3.1.1 — Storage architecture and risk audit: **accepted** (read-only; confirmed defect D1: a
   failed or unparsable load showed samples and the next change overwrote the stored collection).
-- 3.1.2–3.1.3 — Dream store extraction and safe initialization: **implemented Dec 16, 2026;
-  committed for independent code review; not yet accepted**.
+- 3.1.2–3.1.3 — Dream store extraction and safe initialization: **commit `77215cf` passed
+  independent source-code review and automated validation** (CI run
+  [49929945858](https://github.com/boyuy-666/Dream-Oasis/actions/runs/49929945858): Linux and
+  Windows 515/515, security audit passed), subject to the closure follow-up below. **Device
+  acceptance is pending** (Phase 3.1 final validation).
   - `src/utils/dreamStore.ts` (`createDreamStore`, React-free, injected storage, same key and
     format). It keeps the ordered change queue, the create and delete in-flight guards, `draftId`
     idempotency and persistence before state. `DreamsContext` is now its React adapter (one
@@ -719,12 +721,21 @@ the Phase 3.0.9 documentation.
       untouched.
   - Changes (create, edit, delete) and stale-draft checks are refused in the store unless `ready`.
   - Retry reads again: overlapping calls share one read, and a `ready` store is never re-read.
+    Closure follow-up (prepared Dec 16, 2026, awaiting approval): the Retry attempt is now
+    registered before subscribers are notified, so a subscriber that calls `load()` synchronously
+    shares it instead of starting a second read (PS24, PS25).
   - Root layout: the splash hides into a localized error screen (`StorageErrorScreen`, English and
-    Simplified Chinese) with Retry. No route is mounted until the dreams are loaded.
-  - Tests: `tests/storage/dream-store.test.js`, PS1–PS23 (29 tests), including HR-EDIT-07 and
-    HR-DEL-10a. These run against the production module with `controllableStorage` (an injected
-    failure never changes stored data, so partial native writes are not modelled).
-  - Not device-validated yet.
+    Simplified Chinese) with Retry. No route is mounted until the dreams are loaded. The message
+    says the app has stopped saving to protect the dreams; it makes no claim about the state of
+    native storage, which the app cannot verify.
+  - Tests: `tests/storage/dream-store.test.js`, PS1–PS25 (31 tests with the closure follow-up),
+    including HR-EDIT-07 (PS6) and HR-DEL-10a (PS2, PS7); `check-mapping.tsv` records them, and
+    HR-DEL-10b stays deferred to Phase 3.2. These run against the production module with
+    `controllableStorage` (an injected failure never changes stored data, so partial native writes
+    are not modelled).
+  - Not device-validated yet. Open for Phase 3.1 final validation on the iPhone: the error screen,
+    the splash handoff, Retry, direct links while loading has failed, and MR-30 (storage read or
+    parse failure).
   - Known limitation: a storage read that never settles keeps the splash up indefinitely. There is
     no timeout; this is for later review.
 - Carried forward:
@@ -733,9 +744,7 @@ the Phase 3.0.9 documentation.
   - 3.1.5: draft read Retry, the multiple-backup design, `kept` and failed cleanup;
   - permanent-save and draft reconciliation: the Record save flow calls `draft.flush()` without
     awaiting it (`record.tsx`), to be investigated there;
-  - 3.1.6: motif and mood integrity;
-  - HR-EDIT-07 and HR-DEL-10a now have active tests, but `check-mapping.tsv` still lists them as
-    deferred; updating the historical mapping needs owner approval.
+  - 3.1.6: motif and mood integrity.
 
 Later: long recordings (towards 10 minutes) · unconfirmed transcript recovery · performance testing.
 
