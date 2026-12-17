@@ -100,15 +100,23 @@ describe('Serialising and parsing drafts', () => {
       ['an unknown mode', json({ mode: 'voice' }), null],
       ['people as a string', json({ people: 'Ann' }), null],
       ['vividness 9', json({ vividness: 9 }), null],
-      ['an unreadable updatedAt', json({ updatedAt: 'x' }), null],
     ];
-    assert.equal(cases.length, 13, 'HR-DRAFT-22 the 13 archived cases');
+    // Phase 3.1.5 expectation change: the 13th archived case, "an unreadable updatedAt", is no
+    // longer invalid. The timestamp is display-only, so it must not make an otherwise recoverable
+    // dream unrecoverable; such a draft loads and shows Unknown Date (asserted below and in DR3).
+    assert.equal(cases.length, 12, 'HR-DRAFT-22 the archived cases that still make a draft invalid (13 − updatedAt)');
     for (const [what, raw, reason] of cases) {
       const r = D.parseDraft(raw);
       assert.equal(r.kind, 'invalid', `HR-DRAFT-22 ${what} is invalid`);
       assert.equal(r.raw, raw, `HR-DRAFT-22 ${what} keeps the exact raw text`);
       if (reason) assert.equal(r.reason, reason, `HR-DRAFT-22 ${what} is reported as ${reason}`);
       else assert.ok(!['not JSON', 'not an object', 'unsupported version'].includes(r.reason), `HR-DRAFT-22 ${what} is a malformed field`);
+    }
+    for (const updatedAt of ['x', '2026-02-30T10:00:00.000Z', 0, undefined]) {
+      const r = D.parseDraft(json({ updatedAt }));
+      assert.equal(r.kind, 'ok', `updatedAt ${updatedAt} alone does not make the draft unrecoverable`);
+      assert.equal(r.draft.text, good.text, 'the dream itself loads exactly');
+      assert.equal(D.draftPreview(r.draft).savedAt, 'Unknown Date', 'and its save time shows Unknown Date');
     }
   });
   test('DF10 an older draft without the optional detail fields loads with their defaults (HR-DRAFT-23)', () => {

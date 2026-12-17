@@ -25,6 +25,17 @@ export const en = {
     retry: 'Try again',
     retrying: 'Trying again…',
   },
+  /** Record only: the stored unfinished dream could not be resolved safely (the rest of the app works). */
+  draftStorage: {
+    title: "Your unfinished dream couldn't be opened",
+    readBody: "Dream Oasis couldn't read the unfinished dream saved on this iPhone. To protect it, a new dream can't be started until it has been checked. Your saved dreams are not affected. Try again in a moment.",
+    backupBody: "The unfinished dream saved on this iPhone can't be opened, and Dream Oasis couldn't keep a safe copy of it. To protect it, a new dream can't be started yet. Your saved dreams are not affected. Try again in a moment.",
+    cleanupTitle: "Record isn't ready yet",
+    cleanupBody: "Dream Oasis couldn't finish tidying up an earlier unfinished dream. To protect it, a new dream can't be started yet. Your saved dreams are not affected. Try again in a moment.",
+    retry: 'Try again',
+    retrying: 'Trying again…',
+    back: 'Back to Garden',
+  },
   nav: {
     garden: 'Garden',
     record: 'Record',
@@ -122,6 +133,7 @@ export const en = {
     footDetailed: 'Every detail helps your card grow.',
     textError: 'Write a few words so your card has something to grow from.',
     saveFailed: "Your dream couldn't be saved yet. Everything you wrote is still here, so please try again.",
+    saveDraftFailed: "Your dream couldn't be saved yet because its draft couldn't be saved first. Everything you wrote is still here, so please try again.",
     keepDraftFailed: "Couldn't save your draft. Your dream is still here, so please try again.",
     discardFailed: "Couldn't discard the draft. Please try again.",
     recoveryDiscardFailed: "Couldn't discard the draft. It is still saved, so please try again.",

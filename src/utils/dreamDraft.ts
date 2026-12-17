@@ -2,7 +2,7 @@ import { SUGGESTED_TAGS } from '@/data/dreamForm';
 import { DreamDetails, Mood, NewDreamInput } from '@/data/types';
 import type { AppLocale } from '@/i18n/locale';
 import { messagesFor } from '@/i18n/messages';
-import { fmtShort, fmtTime } from '@/utils/dates';
+import { fmtShort, fmtTime, isValidTimestamp } from '@/utils/dates';
 import { DateKey, isValidDateKey, yesterdayKey } from '@/utils/dreamDates';
 import { formMoodError } from '@/utils/moodSelection';
 
@@ -10,6 +10,11 @@ import { formMoodError } from '@/utils/moodSelection';
 export const DRAFT_KEY = 'dream-oasis:new-dream-draft:v1';
 /** Where an unreadable draft is copied before the slot is reused, so it is never silently lost. */
 export const DRAFT_BACKUP_KEY = 'dream-oasis:new-dream-draft:unreadable';
+/**
+ * The n-th backup key (n ≥ 1): the legacy key first, then `…:unreadable:2`, `…:unreadable:3` and
+ * so on. Backups are never overwritten, expired or deleted automatically.
+ */
+export const draftBackupKey = (n: number, base: string = DRAFT_BACKUP_KEY) => (n <= 1 ? base : `${base}:${n}`);
 export const DRAFT_VERSION = 1;
 export const DEFAULT_VIVIDNESS = 3;
 
@@ -43,7 +48,8 @@ export interface DraftFields {
 export interface DreamDraft extends DraftFields {
   version: typeof DRAFT_VERSION;
   draftId: string;
-  updatedAt: string; // ISO
+  /** ISO timestamp of the last save; display only ('' or another unusable value shows Unknown Date). */
+  updatedAt: string;
 }
 
 export type DraftLoad =
@@ -104,7 +110,8 @@ const isStrList = (v: unknown): v is string[] => Array.isArray(v) && v.every(isS
 /**
  * Safely reads a stored draft. Never throws. A missing key is `none`; anything malformed or from
  * an unsupported version is `invalid` (with the raw text, so it can be backed up rather than lost).
- * Optional detail fields may be absent and take their defaults.
+ * Optional detail fields may be absent and take their defaults. An unusable `updatedAt` (display
+ * only) does not make a draft invalid; it is shown as Unknown Date.
  */
 export function parseDraft(raw: string | null | undefined): DraftLoad {
   if (raw === null || raw === undefined) return { kind: 'none' };
@@ -119,7 +126,6 @@ export function parseDraft(raw: string | null | undefined): DraftLoad {
   }
   if (v.version !== DRAFT_VERSION) return bad('unsupported version');
   if (!isStr(v.draftId) || !v.draftId) return bad('draftId');
-  if (!isStr(v.updatedAt) || Number.isNaN(Date.parse(v.updatedAt))) return bad('updatedAt');
   if (v.mode !== 'quick' && v.mode !== 'detailed') return bad('mode');
   if (!isStr(v.text) || !isStr(v.title)) return bad('text');
   if (!Array.isArray(v.moods) || formMoodError(v.moods) !== null) return bad('moods');
@@ -146,7 +152,8 @@ export function parseDraft(raw: string | null | undefined): DraftLoad {
   return {
     kind: 'ok',
     draft: {
-      version: DRAFT_VERSION, draftId: v.draftId, updatedAt: v.updatedAt, mode: v.mode,
+      // The save time is only shown in the recovery dialog: an unusable one never makes the dream unrecoverable.
+      version: DRAFT_VERSION, draftId: v.draftId, updatedAt: isStr(v.updatedAt) ? v.updatedAt : '', mode: v.mode,
       text: v.text, title: v.title, moods: [...(v.moods as Mood[])], dreamDate: v.dreamDate, dateTouched,
       people: [...people], personDraft, place, tags: [...tags], customTags: [...customTags], tagDraft, vividness, lucid,
     },
@@ -162,7 +169,7 @@ export function draftPreview(d: DreamDraft, maxLength = 90, locale: AppLocale = 
   return {
     heading: title || excerpt || t.dialogs.untitled,
     isTitle: !!title,
-    savedAt: `${fmtShort(d.updatedAt, locale)} · ${fmtTime(d.updatedAt, locale)}`,
+    savedAt: isValidTimestamp(d.updatedAt) ? `${fmtShort(d.updatedAt, locale)} · ${fmtTime(d.updatedAt, locale)}` : t.common.unknownDate,
     modeLabel: d.mode === 'detailed' ? t.record.detailed : t.record.quick,
   };
 }

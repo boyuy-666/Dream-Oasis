@@ -7,16 +7,17 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
-  AppText, Button, Chip, DraftRecoveryDialog, DreamDatePicker, Icon, MoodSelector, RecordExitDraftDialog, Segmented, TextField,
+  AppText, Button, Chip, DraftRecoveryDialog, DraftUnavailableScreen, DreamDatePicker, Icon, MoodSelector, RecordExitDraftDialog, Segmented, TextField,
 } from '@/components/ui';
 import { MIN_DREAM_LENGTH, SUGGESTED_TAGS } from '@/data/dreamForm';
 import { Mood } from '@/data/types';
 import { useDreams } from '@/store/DreamsContext';
-import { DraftStatus, useDreamDraft } from '@/store/useDreamDraft';
+import { DraftStatus, draftStore, useDreamDraft } from '@/store/useDreamDraft';
 import { colors, fonts, gradients, radius, spacing } from '@/theme';
 import { DreamValidationError } from '@/utils/dreamCreate';
 import { formatDreamDateChip } from '@/utils/dreamDates';
-import { buildDreamInput, commitPending, DraftFields, RecordMode } from '@/utils/dreamDraft';
+import { captureSaveSnapshot, saveDreamFromDraft } from '@/utils/draftRecovery';
+import { DraftFields, pickFields, RecordMode } from '@/utils/dreamDraft';
 import { EMPTY_MOODS_ERROR, moodSelectionError } from '@/utils/moodSelection';
 import { symbolLabel } from '@/i18n/domain';
 import { useI18n } from '@/i18n/useI18n';
@@ -129,15 +130,17 @@ export default function RecordScreen() {
   const discardAndExit = async () => {
     if (exitBusy) return;
     setExitBusy('discarding'); setExitError(null);
+    let result;
     try {
-      await draft.discardCurrent();
+      result = await draft.discardCurrent();
     } catch {
       setExitBusy(null);
-      setExitError((m) => m.record.discardFailed);
+      setExitError((m) => m.record.discardFailed); // nothing removed; the form is still here
       return;
     }
     clearMessages();
-    goToGarden();
+    // `kept`: another draft is stored. It is not reported as removed; Record shows it instead.
+    if (result === 'removed') goToGarden();
   };
 
   const continueDraft = () => { clearMessages(); draft.continueDraft(); };
@@ -146,7 +149,7 @@ export default function RecordScreen() {
     if (recoveryBusy) return;
     setRecoveryBusy(true); setRecoveryError(null);
     try {
-      await draft.discardFound();
+      await draft.discardFound(); // `kept`: Record shows whatever the slot holds now
       clearMessages();
     } catch {
       setRecoveryBusy(false);
@@ -191,36 +194,54 @@ export default function RecordScreen() {
       if (textOk) scrollRef.current?.scrollTo({ y: Math.max(0, moodY.current - spacing.lg), animated: true });
     }
     if (!textOk || moodProblem) return;
+    // Synchronous: a second tap, a pending auto-save or a background save cannot slip in.
+    if (!draft.beginSave()) return;
 
-    // Unconfirmed People / Tags are kept, and Detailed values survive saving from the Quick view.
-    const final = commitPending(form);
-    if (final.personDraft !== form.personDraft || final.tagDraft !== form.tagDraft) setForm(final);
-    const draftId = draft.draftId;
-    const input = buildDreamInput(final, draftId);
+    // The exact final form (unconfirmed People / Tags committed; Detailed values kept from the
+    // Quick view) is captured once; everything below acts on this snapshot only.
+    const snapshot = captureSaveSnapshot(form, draft.draftId);
+    if (snapshot.fields.personDraft !== form.personDraft || snapshot.fields.tagDraft !== form.tagDraft) setForm(pickFields(snapshot.fields));
     setSaveError(null);
     setPhase('saving');
-    draft.flush().catch(() => {}); // the newest words stay recoverable until the dream is stored
 
-    let dream;
-    try {
-      // The dream is reported saved only after storage accepted it (same card, one rarity roll).
-      [dream] = await Promise.all([addDream(input), wait(900)]);
-    } catch (e) {
+    // Draft confirmed first, then the dream (reported saved only after storage accepted it: same
+    // card, one rarity roll), then the draft is retired and removed (see saveDreamFromDraft).
+    const [result] = await Promise.all([saveDreamFromDraft({ drafts: draftStore, addDream }, snapshot), wait(900)]);
+    if (result.kind !== 'saved') {
+      draft.endSave();
       setPhase('idle');
       // Validation messages from the store are English internals; the form shows its own wording.
-      const ref: MessageRef = e instanceof DreamValidationError && e.message === EMPTY_MOODS_ERROR ? (m) => m.moods.chooseOne : (m) => m.record.saveFailed;
+      const ref: MessageRef = result.kind === 'draft-not-saved' ? (m) => m.record.saveDraftFailed
+        : result.error instanceof DreamValidationError && result.error.message === EMPTY_MOODS_ERROR ? (m) => m.moods.chooseOne
+          : (m) => m.record.saveFailed;
       setSaveError(ref);
       AccessibilityInfo.announceForAccessibility(ref(t));
-      return; // form and draft are untouched; retrying cannot duplicate (same draftId)
+      return; // form and stored draft are kept; retrying cannot duplicate (same draftId)
     }
+    // The dream is stored. A draft that could not be removed (`kept` / `failed`) is recognised by
+    // its draftId on the next Record visit or restart and is never offered again.
+    draft.committed(snapshot.draftId);
     setPhase('saved');
-    await draft.finalize(draftId); // remove the draft only now; interrupted cleanup is reconciled later
     await wait(450);
     clearMessages();
     draft.leave();
     setPhase('idle');
-    router.push(`/reveal/${dream.id}`);
+    router.push(`/reveal/${result.dream.id}`);
   };
+
+  if (draft.gate === 'unavailable' || (draft.gate === 'checking' && draft.problem)) {
+    // The stored draft could not be resolved safely: no form, nothing written; Retry or go back.
+    return (
+      <View style={styles.root}>
+        <DraftUnavailableScreen
+          reason={draft.problem ?? 'read'}
+          retrying={draft.gate === 'checking'}
+          onRetry={() => { draft.retry().catch(() => {}); }}
+          onBack={() => { clearMessages(); draft.leave(); goToGarden(); }}
+        />
+      </View>
+    );
+  }
 
   if (draft.gate !== 'editing') {
     // Until storage has been checked, no editable form exists that could overwrite a stored draft.

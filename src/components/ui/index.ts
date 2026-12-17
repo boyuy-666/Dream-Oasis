@@ -8,6 +8,7 @@ export * from './DeleteDreamDialog';
 export * from './DreamDatePicker';
 export * from './DreamRow';
 export * from './DraftRecoveryDialog';
+export * from './DraftUnavailableScreen';
 export * from './GardenDialog';
 export * from './GlassCard';
 export * from './Icon';

@@ -738,10 +738,10 @@ Review 2.
     parse failure).
   - Known limitation: a storage read that never settles keeps the splash up indefinitely. There is
     no timeout; this is for later review.
-- 3.1.4 — Stored record validation and non-destructive recovery: commit `6b3f411`, record
-  validation, duplicate-id protection, backward compatibility and mutation integrity **accepted
-  by independent review**; a date-integrity follow-up is prepared (Dec 16, 2026), awaiting review
-  (not committed). **Not device-validated.**
+- 3.1.4 — Stored record validation and non-destructive recovery: commit `6b3f411` and the
+  date-integrity follow-up `add3e41` **passed independent source-code review and automated
+  validation** (CI run [49935705808](https://github.com/boyuy-666/Dream-Oasis/actions/runs/49935705808):
+  Linux and Windows 538/538, security audit passed). **Not device-validated.**
   - Record classes:
     - **A. Valid current** and **B. valid legacy** records (no `moods`, `dreamDate`, `title`,
       `details`, `motif` or `draftId`) load unchanged.
@@ -785,10 +785,72 @@ Review 2.
       as the approved policy requires.
   - Device validation pending until Phase 3.1.7 (final validation): MR-33 (Unknown Date view and
     date correction), the error screen for unsafe records, and the Edit and date-picker behaviour.
+- 3.1.5 — Draft recovery and permanent-save reconciliation: **implemented Dec 17, 2026; awaiting
+  independent review (not committed); not device-validated.**
+  - Defects confirmed and fixed:
+    - a failed draft read, or a failed backup of an unreadable draft, started a writable blank
+      form (auto-save merely blocked);
+    - one backup key: a second unreadable draft overwrote the first backup, and a backup was
+      written from what the slot held earlier, without re-checking it;
+    - saves never checked the active slot: any draft (a different one, or an unreadable one not
+      yet preserved) could be overwritten;
+    - `kept` removals were reported as success (recovery Discard, exit Discard), and a failed or
+      kept stale-draft cleanup still started a blank writable form;
+    - Save did not await `draft.flush()` (and flushed the form from a possibly stale live
+      reference), so the dream could be written while the final draft was unconfirmed.
+  - Draft slot resolution (`resolveDraftSlot`, `src/utils/draftRecovery.ts`), called by
+    `useDreamDraft` before any form is shown:
+    - missing key: blank form;
+    - readable draft: recovery dialog;
+    - readable but empty, or already saved as a dream: retired / removed only if it is still that
+      draft, then re-checked;
+    - unreadable (empty string, invalid JSON, unsupported version, malformed fields): copied aside
+      first, then a blank form;
+    - a draft whose only problem is an unusable `updatedAt` now loads and shows Unknown Date
+      (HR-DRAFT-22's 13th case changed, DF9);
+    - failures (read, backup, cleanup, a slot that keeps changing) show the new Record-level
+      error (`DraftUnavailableScreen`, English and Simplified Chinese) with Retry and Back to
+      Garden. Returning to Record checks again. The rest of the app keeps working.
+  - Gate transitions: `checking` → `recovery` | `editing` | `unavailable`; `unavailable` → Retry or
+    next visit → `checking`; recovery Discard `kept` or exit Discard `kept` → `checking` (the slot is
+    shown as it is, never reported as removed); a failed discard keeps the dialog and the form.
+    A check overtaken by leaving or replacing the form is ignored.
+  - Persistence boundary (`src/utils/draftStore.ts`):
+    - a save reads the slot first and writes only over an empty slot, its own draft or an
+      unreadable draft whose exact text was verified in a backup during this session, otherwise
+      `conflict`; a failed read rejects;
+    - `retire(draftId)`: a committed draft is never written again (queued saves cancelled);
+    - backups: legacy key `dream-oasis:new-dream-draft:unreadable`, then `…:unreadable:2`, `:3`
+      and so on. Never overwritten, an identical copy reused, written then read back, no automatic
+      deletion or expiry, no UI. Acts only if the slot still holds the same raw text (`changed`
+      otherwise). Any read or write failure rejects and keeps the slot blocked.
+  - Permanent save (`captureSaveSnapshot`, `saveDreamFromDraft`; Record calls both):
+    1. validate; start the save synchronously (a second tap, a pending or background auto-save
+       cannot run); capture the exact final form and its `draftId` (pending People and Tags
+       committed);
+    2. save that snapshot as the draft and wait for storage to confirm it (`superseded` is
+       retried; `cancelled`, `conflict` or a failure stop here: no dream is written, the form and
+       the previous draft stay, localized error);
+    3. `addDream` (production dream store, idempotent per `draftId`); a failure keeps the
+       confirmed draft and the form;
+    4. retire the draft and remove it only if still owned; `kept` or a failed removal still
+       counts as a saved dream (normal reveal navigation), and the stale draft is recognised by
+       its `draftId` on the next visit or restart.
+  - Tests:
+    - DS14–DS21 (store) and DS13 extended through the production dream store, draft store and
+      helpers with a restart;
+    - DR1–DR21 in the new `tests/storage/draft-recovery.test.js` (production modules, one
+      injected storage; DR21 is a source wiring check, not UI validation);
+    - DS14 and DS16–DS20 failed against the previous store (reproduction); the hook and screen
+      defects were confirmed by source inspection; React is not rendered in tests.
+    - Changed expectations: DS1–DS6 and DS10 storage-call sequences include the new ownership
+      read before each save (guarantees unchanged); DF9 (HR-DRAFT-22) as above.
+  - Limits: only failure-before-mutation is modelled (not partial native writes). The set of
+    preserved raw values lives in memory, so after a restart an unreadable draft is matched again
+    to its existing backup before reuse. Backups accumulate with no management UI. Device
+    validation pending until Phase 3.1.7: MR-31 (draft recovery on the iPhone), the draft error
+    screen, Retry and Back to Garden.
 - Carried forward:
-  - 3.1.5: draft read Retry, the multiple-backup design, `kept` and failed cleanup;
-  - permanent-save and draft reconciliation: the Record save flow calls `draft.flush()` without
-    awaiting it (`record.tsx`), to be investigated there;
   - 3.1.6: motif and mood integrity.
 
 Later: long recordings (towards 10 minutes) · unconfirmed transcript recovery · performance testing.

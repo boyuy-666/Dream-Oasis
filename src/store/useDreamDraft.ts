@@ -6,7 +6,8 @@ import { yesterdayKey } from '@/utils/dreamDates';
 import {
   blankFields, DraftFields, DreamDraft, fieldsKey, isMeaningful, newDraftId, pickFields, RecordMode, toDraft,
 } from '@/utils/dreamDraft';
-import { createDraftStore, SaveResult } from '@/utils/draftStore';
+import { DraftUnavailableReason, resolveDraftSlot } from '@/utils/draftRecovery';
+import { createDraftStore, RemoveResult, SaveResult } from '@/utils/draftStore';
 
 /** One app-wide, ordered draft store: its write order survives screen remounts. */
 export const draftStore = createDraftStore(AsyncStorage);
@@ -16,15 +17,17 @@ export const DRAFT_DEBOUNCE_MS = 1000;
  * - `checking`: looking for a stored draft; no editable form is shown, so nothing can overwrite it.
  * - `recovery`: a stored draft was found and the user is deciding what to do with it.
  * - `editing`: the form is live and auto-saves.
+ * - `unavailable`: the stored draft could not be resolved safely (`problem` says why); no form is
+ *   shown and nothing is written. Retry, or the next visit, checks storage again.
  * - `away`: Record was left (draft kept or discarded); the next visit checks storage again.
  */
-export type DraftGate = 'checking' | 'recovery' | 'editing' | 'away';
+export type DraftGate = 'checking' | 'recovery' | 'editing' | 'unavailable' | 'away';
 export type DraftStatus = 'hidden' | 'saving' | 'saved' | 'error';
 
 interface Options {
   /** View for a fresh blank form (a restored draft keeps its own). */
   preferredMode: RecordMode;
-  /** True if a dream from this draft is already stored (interrupted cleanup). */
+  /** True if a dream from this draft is already stored (interrupted cleanup). May throw if unknown. */
   isDraftCommitted: (draftId: string) => boolean;
   /** While the permanent dream is being saved, auto-save stands still. */
   paused: boolean;
@@ -43,15 +46,15 @@ export function useDreamDraft({ preferredMode, isDraftCommitted, paused }: Optio
   /** fieldsKey of the form as last confirmed by storage. */
   const [savedKey, setSavedKey] = useState<string | null>(null);
   const [writeFailed, setWriteFailed] = useState(false);
-  /** Storage could not be read (or an unreadable draft could not be set aside): never write over it. */
-  const [blocked, setBlocked] = useState(false);
+  /** Why the slot could not be resolved (kept while a Retry runs, so the error screen stays). */
+  const [problem, setProblem] = useState<DraftUnavailableReason | null>(null);
   /** Time reference for render-time checks (kept in state so rendering stays pure). */
   const [clock, setClock] = useState(() => new Date());
 
   // Latest values for timers, AppState and async callbacks (updated after every render).
-  const live = useRef({ form, draftId, gate, blocked, paused, savedKey, preferredMode, isDraftCommitted });
+  const live = useRef({ form, draftId, gate, paused, savedKey, preferredMode, isDraftCommitted });
   useEffect(() => {
-    live.current = { form, draftId, gate, blocked, paused, savedKey, preferredMode, isDraftCommitted };
+    live.current = { form, draftId, gate, paused, savedKey, preferredMode, isDraftCommitted };
   });
 
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -59,8 +62,13 @@ export function useDreamDraft({ preferredMode, isDraftCommitted, paused }: Optio
   const issued = useRef(false); // a write was requested for the current draftId (it may be stored)
   const retired = useRef(new Set<string>()); // discarded / committed drafts are never written again
   const mounted = useRef(true);
-  const checking = useRef(false);
+  /** The slot check in flight (its generation), if any. */
+  const checking = useRef<number | null>(null);
   const failed = useRef(false);
+  /** Bumped whenever the form is replaced or Record is left: an older slot check is then ignored. */
+  const generation = useRef(0);
+  /** A permanent save owns the draft (set synchronously): no timer, background or unmount write. */
+  const saving = useRef(false);
 
   const clearTimer = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
@@ -68,7 +76,7 @@ export function useDreamDraft({ preferredMode, isDraftCommitted, paused }: Optio
   }, []);
 
   const write = useCallback(async (fields: DraftFields, id: string): Promise<SaveResult> => {
-    if (retired.current.has(id)) return 'cancelled';
+    if (retired.current.has(id) || saving.current) return 'cancelled';
     const key = fieldsKey(fields);
     const my = ++token.current;
     issued.current = true;
@@ -78,6 +86,11 @@ export function useDreamDraft({ preferredMode, isDraftCommitted, paused }: Optio
         failed.current = false;
         setSavedKey(key);
         setWriteFailed(false);
+      }
+      if (result === 'conflict' && mounted.current && my === token.current) {
+        // The slot holds a different or unreadable draft: it is never overwritten; show the error.
+        failed.current = true;
+        setWriteFailed(true);
       }
       return result;
     } catch (e) {
@@ -92,7 +105,7 @@ export function useDreamDraft({ preferredMode, isDraftCommitted, paused }: Optio
 
   // Debounced auto-save: about a second after the last meaningful change.
   useEffect(() => {
-    if (gate !== 'editing' || paused || blocked) { clearTimer(); return; }
+    if (gate !== 'editing' || paused) { clearTimer(); return; }
     if (!isMeaningful(form)) {
       clearTimer();
       if (issued.current) {
@@ -108,10 +121,10 @@ export function useDreamDraft({ preferredMode, isDraftCommitted, paused }: Optio
     timer.current = setTimeout(() => {
       timer.current = null;
       const cur = live.current;
-      if (cur.gate !== 'editing' || cur.paused || cur.blocked || !isMeaningful(cur.form)) return;
+      if (cur.gate !== 'editing' || cur.paused || saving.current || !isMeaningful(cur.form)) return;
       write(cur.form, cur.draftId).catch(() => {});
     }, DRAFT_DEBOUNCE_MS);
-  }, [form, gate, paused, blocked, draftId, savedKey, write, clearTimer]);
+  }, [form, gate, paused, draftId, savedKey, write, clearTimer]);
 
   /** Writes the latest form now. Resolves once storage accepted it (or there is nothing to keep). */
   const flush = useCallback(async () => {
@@ -119,10 +132,10 @@ export function useDreamDraft({ preferredMode, isDraftCommitted, paused }: Optio
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const cur = live.current;
       if (cur.gate !== 'editing' || !isMeaningful(cur.form)) return;
-      if (cur.blocked) throw new Error('Draft storage is unavailable');
       const result = await write(cur.form, cur.draftId);
       if (result === 'saved') return;
       if (result === 'cancelled') throw new Error('This draft was already discarded or saved');
+      if (result === 'conflict') throw new Error('Another draft is stored');
       // superseded: a newer write was requested meanwhile; write the latest form again
     }
     throw new Error('Draft could not be saved');
@@ -134,7 +147,7 @@ export function useDreamDraft({ preferredMode, isDraftCommitted, paused }: Optio
     const sub = AppState.addEventListener('change', (next) => {
       if (next !== 'inactive' && next !== 'background') return;
       const cur = live.current;
-      if (cur.paused || (timer.current === null && fieldsKey(cur.form) === cur.savedKey)) return;
+      if (cur.paused || saving.current || (timer.current === null && fieldsKey(cur.form) === cur.savedKey)) return;
       flush().catch(() => {});
     });
     return () => sub.remove();
@@ -148,7 +161,7 @@ export function useDreamDraft({ preferredMode, isDraftCommitted, paused }: Optio
       clearTimer();
       const cur = live.current;
       // Unmounting with unsaved words: one last best-effort write (no state updates after this).
-      if (cur.gate === 'editing' && !cur.paused && !cur.blocked && isMeaningful(cur.form)
+      if (cur.gate === 'editing' && !cur.paused && !saving.current && isMeaningful(cur.form)
         && fieldsKey(cur.form) !== cur.savedKey && !retiredIds.has(cur.draftId)) {
         draftStore.save(toDraft(cur.form, cur.draftId)).catch(() => {});
       }
@@ -157,15 +170,18 @@ export function useDreamDraft({ preferredMode, isDraftCommitted, paused }: Optio
 
   const resetTo = useCallback((nextGate: DraftGate) => {
     clearTimer();
+    generation.current += 1;
     token.current += 1;
     issued.current = false;
     failed.current = false;
+    saving.current = false;
     const now = new Date();
     setForm(blankFields(live.current.preferredMode, now));
     setDraftId(newDraftId(now));
     setSavedKey(null);
     setWriteFailed(false);
     setFound(null);
+    setProblem(null);
     setClock(now);
     setGate(nextGate);
   }, [clearTimer]);
@@ -175,39 +191,44 @@ export function useDreamDraft({ preferredMode, isDraftCommitted, paused }: Optio
   /** Record was left: clear the in-memory form; the next visit checks storage again. */
   const leave = useCallback(() => resetTo('away'), [resetTo]);
 
-  const check = useCallback(async () => {
-    const g = live.current.gate;
-    if (checking.current || g === 'editing' || g === 'recovery') return;
-    checking.current = true;
+  /**
+   * Resolves the draft slot (resolveDraftSlot) before any form is shown: a readable draft is
+   * offered, a free slot starts a blank form, anything unresolved shows the draft error state
+   * (never a writable form). One check at a time; a result is ignored if Record was left or the
+   * form replaced meanwhile.
+   */
+  const resolve = useCallback(async () => {
+    // A check still in flight for the current form state is shared; one overtaken by leaving or
+    // replacing the form never blocks a new one (the store runs both in order, so they cannot race).
+    if (checking.current !== null && checking.current === generation.current) return;
+    const attempt = ++generation.current;
+    checking.current = attempt;
+    clearTimer();
+    setFound(null);
     setGate('checking');
     try {
-      const res = await draftStore.load();
-      if (res.kind === 'ok' && isMeaningful(res.draft)) {
-        setBlocked(false);
-        if (live.current.isDraftCommitted(res.draft.draftId)) {
-          // The dream was saved but cleanup was interrupted: quietly finish it, never offer it again.
-          retired.current.add(res.draft.draftId);
-          await draftStore.removeIfOwned(res.draft.draftId).catch(() => {});
-          startBlank();
-        } else {
-          setFound(res.draft);
-          setGate('recovery');
-        }
-      } else if (res.kind === 'invalid') {
-        // Not restorable, but not ours to destroy: set it aside before the slot is reused.
-        try { await draftStore.backupInvalid(res.raw); setBlocked(false); } catch { setBlocked(true); }
+      const slot = await resolveDraftSlot(draftStore, (id) => live.current.isDraftCommitted(id));
+      if (!mounted.current || attempt !== generation.current) return;
+      if (slot.kind === 'found') {
+        setProblem(null);
+        setFound(slot.draft);
+        setGate('recovery');
+      } else if (slot.kind === 'empty') {
         startBlank();
       } else {
-        setBlocked(false);
-        startBlank();
+        setProblem(slot.reason);
+        setGate('unavailable');
       }
-    } catch {
-      setBlocked(true); // could not read: do not auto-save over whatever is stored
-      startBlank();
     } finally {
-      checking.current = false;
+      if (checking.current === attempt) checking.current = null;
     }
-  }, [startBlank]);
+  }, [clearTimer, startBlank]);
+
+  const check = useCallback(async () => {
+    const g = live.current.gate;
+    if (g === 'editing' || g === 'recovery') return;
+    await resolve();
+  }, [resolve]);
 
   /** Call whenever Record gains focus. */
   const onFocus = useCallback(() => {
@@ -243,49 +264,81 @@ export function useDreamDraft({ preferredMode, isDraftCommitted, paused }: Optio
   /** Not Now: keep the stored draft for the next visit. */
   const notNow = useCallback(() => { setFound(null); setGate('away'); }, []);
 
-  /** Removes the found draft, then starts a blank form. Rejects (draft kept) if storage fails. */
-  const discardFound = useCallback(async () => {
-    if (!found) return;
-    await draftStore.removeIfOwned(found.draftId);
-    retired.current.add(found.draftId);
-    startBlank();
-  }, [found, startBlank]);
+  /**
+   * Removes the found draft, then starts a blank form. Rejects (draft kept, dialog stays) if
+   * storage fails. `kept` (the slot no longer holds this draft) is never reported as removed:
+   * the slot is checked again and whatever it holds now is shown.
+   */
+  const discardFound = useCallback(async (): Promise<RemoveResult> => {
+    if (!found) return 'kept';
+    const result = await draftStore.removeIfOwned(found.draftId);
+    if (result === 'removed') {
+      retired.current.add(found.draftId);
+      startBlank();
+    } else {
+      await resolve();
+    }
+    return result;
+  }, [found, startBlank, resolve]);
 
-  /** Discards the form being edited: cancels pending writes and removes its stored draft. */
-  const discardCurrent = useCallback(async () => {
+  /**
+   * Discards the form being edited: cancels pending writes and removes its stored draft.
+   * - rejects: nothing removed; the form stays editable (and auto-saved) for another try;
+   * - `removed`: Record is left;
+   * - `kept`: the slot holds a different or unreadable draft (this form's own draft is not stored).
+   *   The form is cleared as asked, but the slot is checked again and its content shown, never
+   *   reported as removed and never replaced by a blank writable form.
+   */
+  const discardCurrent = useCallback(async (): Promise<RemoveResult> => {
     clearTimer();
     const id = live.current.draftId;
     retired.current.add(id); // no write for this draft may start from now on
+    let result: RemoveResult;
     try {
-      await draftStore.removeIfOwned(id);
+      result = await draftStore.removeIfOwned(id);
     } catch (e) {
       retired.current.delete(id); // still editable and auto-saved
       throw e;
     }
-    leave();
-  }, [clearTimer, leave]);
+    if (result === 'removed') leave();
+    else {
+      resetTo('away');
+      await resolve();
+    }
+    return result;
+  }, [clearTimer, leave, resetTo, resolve]);
 
-  /** After the permanent dream is stored: retire and remove its draft. Never throws. */
-  const finalize = useCallback(async (id: string) => {
-    retired.current.add(id);
+  /**
+   * A permanent save takes over the draft (synchronously, before anything is awaited): pending
+   * and background auto-saves stop. Returns false if a save is already running.
+   */
+  const beginSave = useCallback((): boolean => {
+    if (saving.current) return false;
+    saving.current = true;
     clearTimer();
     token.current += 1;
-    issued.current = false;
-    try {
-      await draftStore.removeIfOwned(id);
-    } catch {
-      // The dream carries this draftId, so the next check recognises and removes the stale draft.
-    }
+    issued.current = true; // the save writes this draft: clearing the form later must remove it
+    return true;
   }, [clearTimer]);
+
+  /** The permanent save did not happen: auto-save resumes for the same form and draftId. */
+  const endSave = useCallback(() => { saving.current = false; }, []);
+
+  /** The dream from this draft is stored: the form never writes this draft again. */
+  const committed = useCallback((id: string) => {
+    retired.current.add(id);
+    issued.current = false;
+  }, []);
 
   const meaningful = isMeaningful(form, clock);
   const key = fieldsKey(form);
   const status: DraftStatus = gate !== 'editing' || paused || !meaningful ? 'hidden'
-    : writeFailed || blocked ? 'error'
+    : writeFailed ? 'error'
       : key === savedKey ? 'saved' : 'saving';
 
   return {
-    form, setForm, draftId, gate, found, status, meaningful,
-    onFocus, continueDraft, notNow, discardFound, discardCurrent, flush, finalize, leave,
+    form, setForm, draftId, gate, found, status, meaningful, problem,
+    onFocus, retry: resolve, continueDraft, notNow, discardFound, discardCurrent, flush, leave,
+    beginSave, endSave, committed,
   };
 }
